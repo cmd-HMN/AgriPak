@@ -7,6 +7,9 @@ import numpy as np
 import pandas as pd
 
 from src.common.core.validation import DEFAULT_MISSING_TOKENS
+from src.common.dataset.stats import (
+    compute_numeric_shape_metrics as compute_numeric_shape_metrics,
+)
 from src.data.analysis.types import (
     QualityAuditResult,
     _flt,
@@ -74,59 +77,6 @@ def audit_data_quality(
         _frame(_text_hygiene_rows(src, tokens), h_cols),
         _flt(df.memory_usage(deep=True).sum()) / (1024.0 * 1024.0),
     )
-
-
-def compute_numeric_shape_metrics(
-    df: pd.DataFrame, numeric_cols: Sequence[str]
-) -> pd.DataFrame:
-    cols = [
-        "column",
-        "count",
-        "mean",
-        "std",
-        "median",
-        "iqr",
-        "min",
-        "max",
-        "skewness",
-        "kurtosis",
-        "outlier_count_iqr",
-        "outlier_pct",
-    ]
-    rows = []
-    for col in numeric_cols:
-        if col not in df.columns:
-            continue
-        s = _num(df[col]).dropna()
-        n = len(s)
-        if n == 0:
-            continue
-        q25, q50, q75 = (
-            _flt(s.quantile(0.25)),
-            _flt(s.quantile(0.50)),
-            _flt(s.quantile(0.75)),
-        )
-        iqr, sd = q75 - q25, _flt(s.std(ddof=1)) if n > 1 else 0.0
-        out_n = _int(((s < q25 - 1.5 * iqr) | (s > q75 + 1.5 * iqr)).sum())
-        sk = _flt(s.skew()) if n >= 3 and sd > 0 else 0.0
-        ku = _flt(s.kurtosis()) if n >= 4 and sd > 0 else 0.0
-        rows.append(
-            (
-                col,
-                n,
-                _flt(s.mean()),
-                sd,
-                q50,
-                iqr,
-                _flt(s.min()),
-                _flt(s.max()),
-                sk,
-                ku,
-                out_n,
-                out_n / n * 100.0,
-            )
-        )
-    return _frame(rows, cols)
 
 
 def compute_categorical_summaries(

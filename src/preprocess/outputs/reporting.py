@@ -4,6 +4,7 @@ from src.common.core.io import ensure_directory, write_text_file
 from src.common.core.validation import UNIDENTIFIED
 from src.common.report.assembler import (
     COMBINED_REPORT_PATH,
+    PREPROCESS_FRAGMENT_PATH,
     assemble_combined_report,
     write_fragment,
 )
@@ -16,18 +17,12 @@ from src.common.report.plotting import PlotArtifact
 from src.preprocess.modeling.workflow import PreprocessBundle
 
 
-def _find_plot(plots: list[PlotArtifact], filename: str) -> PlotArtifact | None:
-    for art in plots:
-        if art.path is not None and art.path.name == filename:
-            return art
-    return None
-
-
 def _render_overview_section(
     bundle: PreprocessBundle, plots: list[PlotArtifact], asset_prefix: str
 ) -> list[str]:
     eng = bundle.engineered
     driver = eng.primary_driver or UNIDENTIFIED
+    plot_map = {art.plot_id: art for art in plots}
     lines = [
         "## Preprocessing & Feature Engineering",
         "",
@@ -44,18 +39,17 @@ def _render_overview_section(
         f"4. `{eng.driver_x_sum_col}`: Interaction `{driver} * {eng.signal_sum_col}`, scaling driver magnitude by active flag count.",
         "",
     ]
-    for fname in (
-        "engineered_features.png",
-        "signal_sum_risk.png",
-        "driver_by_signal_curves.png",
+    for pid in (
+        "engineered_features",
+        "signal_sum_risk",
+        "driver_by_signal_curves",
     ):
-        art = _find_plot(plots, fname)
-        if art is not None:
+        if pid in plot_map:
             lines.extend(
                 render_plot_markdown(
-                    {fname: art},
-                    plot_id=fname,
-                    fallback_title=fname,
+                    plot_map,
+                    plot_id=pid,
+                    fallback_title=pid,
                     asset_prefix=asset_prefix,
                 )
             )
@@ -89,13 +83,13 @@ def _render_evaluation_section(
         "",
     ]
     append_markdown_table(lines, "Cross-Validation Results", ev.cv_table)
-    art = _find_plot(plots, "cv_model_comparison.png")
-    if art is not None:
+    plot_map = {art.plot_id: art for art in plots}
+    if "cv_model_comparison" in plot_map:
         lines.extend(
             render_plot_markdown(
-                {"cv_model_comparison.png": art},
-                plot_id="cv_model_comparison.png",
-                fallback_title="cv_model_comparison.png",
+                plot_map,
+                plot_id="cv_model_comparison",
+                fallback_title="cv_model_comparison",
                 asset_prefix=asset_prefix,
             )
         )
@@ -186,16 +180,25 @@ def generate_preprocess_reports(
     output_dir: Path,
     asset_prefix: str,
     combined_report_path: Path | None = COMBINED_REPORT_PATH,
+    fragment_path: Path | None = None,
 ) -> tuple[Path, Path]:
     ensure_directory(output_dir)
     readme_path = output_dir / "README.md"
-    fragment_path = output_dir / "report_fragment.md"
+    target_fragment = (
+        fragment_path
+        if fragment_path is not None
+        else (
+            PREPROCESS_FRAGMENT_PATH
+            if combined_report_path is not None
+            else output_dir / "fragments" / "preprocess.md"
+        )
+    )
     readme_text = build_preprocess_readme(bundle, plots, asset_prefix)
     fragment_text = build_preprocess_fragment(bundle, plots, asset_prefix)
     write_text_file(readme_text, readme_path)
-    write_fragment(fragment_text, fragment_path)
+    write_fragment(fragment_text, target_fragment)
     if combined_report_path is not None:
         assemble_combined_report(
-            output_path=combined_report_path, preprocess_fragment_path=fragment_path
+            output_path=combined_report_path, preprocess_fragment_path=target_fragment
         )
-    return readme_path, fragment_path
+    return readme_path, target_fragment

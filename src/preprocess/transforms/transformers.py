@@ -134,7 +134,11 @@ def engineer_features(
     require_non_empty(df, "df")
     active_schema = resolve_drivers(df, schema or infer_schema(df))
     primary_driver = active_schema.primary_driver
-    binary_cols = [c for c in active_schema.binary_columns if c in df.columns]
+    binary_cols = [
+        c
+        for c in active_schema.binary_columns
+        if c in df.columns and c != active_schema.target_column
+    ]
     threshold = infer_risk_floor_threshold(
         df, primary_driver, active_schema.target_column
     )

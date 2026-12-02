@@ -51,6 +51,10 @@ class DatasetSchema:
         return self.binary_flags
 
     @property
+    def feature_binary_flags(self) -> tuple[str, ...]:
+        return tuple(c for c in self.binary_flags if c != self.target_column)
+
+    @property
     def categorical_and_flags(self) -> tuple[str, ...]:
         return self.categorical + self.binary_flags
 

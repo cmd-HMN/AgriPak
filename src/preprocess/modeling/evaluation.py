@@ -72,7 +72,7 @@ def _build_feature_sets(
         for c in list(schema.numeric_columns)
         + list(schema.binary_columns)
         + list(schema.categorical)
-        if c not in engineered
+        if c not in engineered and c != schema.target_column
     ]
     ablation = [c for c in raw_plus_eng if c != primary_driver]
     return {
@@ -117,6 +117,26 @@ def _lookup_auc(table: pd.DataFrame, name: str, col: str = "hgb_roc_auc") -> flo
     return float(sub.iloc[0]) if not sub.empty else 0.5
 
 
+def _empty_evaluation(n_splits: int) -> EvaluationResult:
+    empty_df = pd.DataFrame(
+        columns=[
+            "feature_set",
+            "n_features",
+            "logreg_roc_auc",
+            "logreg_std",
+            "hgb_roc_auc",
+            "hgb_std",
+        ]
+    )
+    return EvaluationResult(
+        cv_table=empty_df,
+        ablation_delta=0.0,
+        noise_lift=0.0,
+        n_splits=n_splits,
+        feature_sets={},
+    )
+
+
 def evaluate_feature_sets(
     df: pd.DataFrame,
     schema: DatasetSchema | None = None,
@@ -130,42 +150,13 @@ def evaluate_feature_sets(
         or active.target_column not in df.columns
         or selection is None
     ):
-        empty_df = pd.DataFrame(
-            columns=[
-                "feature_set",
-                "n_features",
-                "logreg_roc_auc",
-                "logreg_std",
-                "hgb_roc_auc",
-                "hgb_std",
-            ]
-        )
-        return EvaluationResult(
-            cv_table=empty_df,
-            ablation_delta=0.0,
-            noise_lift=0.0,
-            n_splits=n_splits,
-            feature_sets={},
-        )
-    y = extract_binary_target(df, active.target_column)
+        return _empty_evaluation(n_splits)
+    y_raw = extract_binary_target(df, active.target_column)
+    valid_mask = y_raw.notna()
+    y = y_raw.loc[valid_mask]
     if y.nunique() < 2 or int(y.value_counts().min()) < 2:
-        empty_df = pd.DataFrame(
-            columns=[
-                "feature_set",
-                "n_features",
-                "logreg_roc_auc",
-                "logreg_std",
-                "hgb_roc_auc",
-                "hgb_std",
-            ]
-        )
-        return EvaluationResult(
-            cv_table=empty_df,
-            ablation_delta=0.0,
-            noise_lift=0.0,
-            n_splits=n_splits,
-            feature_sets={},
-        )
+        return _empty_evaluation(n_splits)
+    df_valid = df.loc[valid_mask]
     if int(y.value_counts().min()) < n_splits:
         n_splits = max(2, min(n_splits, int(y.value_counts().min())))
     feature_sets = _build_feature_sets(active, selection, active.primary_driver)
@@ -173,7 +164,7 @@ def evaluate_feature_sets(
         dict.fromkeys(list(active.numeric_columns) + selection.selected_engineered)
     )
     work = _prepare_eval_frame(
-        df, num_all, list(active.binary_columns), list(active.categorical)
+        df_valid, num_all, list(active.binary_columns), list(active.categorical)
     )
     cat_set = set(active.categorical)
     cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)

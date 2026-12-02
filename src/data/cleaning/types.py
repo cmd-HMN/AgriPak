@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -26,17 +26,7 @@ class CleaningAudit:
     def to_dataframe(self) -> pd.DataFrame:
         if not self.entries:
             return pd.DataFrame(columns=["step", "issue", "action", "rows_affected"])
-        return pd.DataFrame(
-            [
-                {
-                    "step": e.step,
-                    "issue": e.issue,
-                    "action": e.action,
-                    "rows_affected": e.rows_affected,
-                }
-                for e in self.entries
-            ]
-        )
+        return pd.DataFrame([asdict(e) for e in self.entries])
 
     def to_markdown(self) -> str:
         return dataframe_to_markdown(self.to_dataframe())

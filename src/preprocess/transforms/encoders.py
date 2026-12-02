@@ -20,19 +20,13 @@ class EncodingResult:
     cardinality: dict[str, int]
 
 
-def _build_onehot() -> OneHotEncoder:
-    return OneHotEncoder(handle_unknown="ignore", sparse_output=False, dtype=np.float64)
-
-
-def _build_ordinal() -> OrdinalEncoder:
-    return OrdinalEncoder(
-        handle_unknown="use_encoded_value", unknown_value=-1, dtype=np.float64
-    )
-
-
 _ENCODERS: dict[str, Callable[[], Any]] = {
-    "onehot": _build_onehot,
-    "ordinal": _build_ordinal,
+    "onehot": lambda: OneHotEncoder(
+        handle_unknown="ignore", sparse_output=False, dtype=np.float64
+    ),
+    "ordinal": lambda: OrdinalEncoder(
+        handle_unknown="use_encoded_value", unknown_value=-1, dtype=np.float64
+    ),
 }
 
 

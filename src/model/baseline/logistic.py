@@ -141,9 +141,14 @@ def train_evaluate_logistic(
         )
     y_train = extract_binary_target(train_df, target)
     y_test = extract_binary_target(test_df, target)
-    if y_train.nunique() < 2 or y_test.nunique() < 2:
+    if (
+        bool(y_train.isna().any())
+        or bool(y_test.isna().any())
+        or y_train.nunique() < 2
+        or y_test.nunique() < 2
+    ):
         raise TransformError(
-            f"Target column '{target}' must contain both classes in train and test splits."
+            f"Target column '{target}' must contain both classes without NaNs in train and test splits."
         )
     num_cols, cat_cols = _feature_lists(train_df, schema, target)
     common_num = [c for c in num_cols if c in test_df.columns]

@@ -6,7 +6,7 @@
 
 ![Rows](https://img.shields.io/badge/rows-50,000-blue)
 ![Columns](https://img.shields.io/badge/columns-10-blue)
-![Plots](https://img.shields.io/badge/plots-11%2F14-brightgreen)
+![Plots](https://img.shields.io/badge/plots-14%2F14-brightgreen)
 ![Target](https://img.shields.io/badge/target-fertilizer_used-orange)
 ![Baseline](https://img.shields.io/badge/baseline-49.9%25-informational)
 
@@ -33,7 +33,7 @@ This report is dynamically generated from `data/raw` and provides two high-level
 | Cleaned shape | `50,000` rows x `10` cols |
 | Memory footprint | `12.59 MB` -> `1.48 MB` |
 | Inferred target | `fertilizer_used` (`49.9%` baseline) |
-| Generated charts | `11` / `14` |
+| Generated charts | `14` / `14` |
 
 ---
 
@@ -112,7 +112,7 @@ Source input: `data/raw`
 
 ![Numeric Feature Distributions](assets/numeric_distributions.png)
 
-| column | count | mean | std | median | iqr | min | max | skewness | kurtosis | outlier_count_iqr | outlier_pct |
+| column | count | mean | std | median | iqr | min | max | skewness | kurtosis | outlier_count | outlier_pct |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | rainfall_mm | 50000 | 550.873 | 259.775 | 550.285 | 448.500 | 100.010 | 999.980 | -0.000 | -1.196 | 0 | 0.000 |
 | temperature_c | 50000 | 27.428 | 7.232 | 27.420 | 12.520 | 15.000 | 40.000 | 0.007 | -1.205 | 0 | 0.000 |
@@ -191,7 +191,7 @@ Source input: `data/raw`
 
 ### 2.7 Pairwise Interactions & Condition Combinations
 
-> **pairwise_risk_heatmaps** skipped: plot failed: too many values to unpack (expected 2).
+![Pairwise Driver Risk Heatmap](assets/pairwise_risk_heatmaps.png)
 
 ![Top Risky & Protective Combinations](assets/top_combinations.png)
 
@@ -247,9 +247,9 @@ Evaluated `2,326` multi-feature combinations with `n >= 500`.
 
 ### 2.8 Continuous x Binary Interactions & Subgroup Stability
 
-> **continuous_binary_interactions** skipped: plot failed: too many values to unpack (expected 2).
+![Continuous x Binary Interactions](assets/continuous_binary_interactions.png)
 
-> **subgroup_risk_surfaces** skipped: plot failed: not enough values to unpack (expected 2, got 0).
+![Subgroup Risk Surfaces](assets/subgroup_risk_surfaces.png)
 
 **What the output says:**
 - Primary continuous driver `low_yield_risk` paired with secondary driver `temperature_c` across subgroup `soil_type`.
@@ -283,7 +283,7 @@ Evaluated `2,326` multi-feature combinations with `n >= 500`.
 | crop | 0.0096 | 0.4624 |
 | weather_condition | 0.0059 | 0.4212 |
 | soil_type | 0.0055 | 0.9100 |
-| irrigation_used | 0.0047 | 0.2916 |
+| irrigation_used | 0.0048 | 0.2875 |
 
 **What the output says:**
 - `0` of `12` numeric-by-categorical Kruskal-Wallis pairs are significant after FDR correction (`q < 0.05`).
@@ -320,4 +320,5 @@ Evaluated `2,326` multi-feature combinations with `n >= 500`.
 **What the output says:**
 - Zero columns exceeded the leakage threshold.
 - Zero exact duplicate rows detected.
+- Low numeric outlier rate (max 0.00%), consistent with clean/synthetic bounds.
 - High split-half combination replication (100.0%).

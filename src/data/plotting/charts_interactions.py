@@ -9,7 +9,13 @@ import pandas as pd
 import seaborn as sns
 from matplotlib.axes import Axes
 
-from src.common.dataset.columns import DatasetSchema, is_identified, resolve_drivers
+from src.common.dataset.columns import (
+    UNIDENTIFIED,
+    DatasetSchema,
+    get_drivers,
+    is_identified,
+    resolve_drivers,
+)
 from src.common.report.plotting import PlotArtifact, qcut_series
 from src.data.analysis import CombinationResult
 from src.data.plotting.chart_helpers import (
@@ -30,10 +36,14 @@ def _qcut(s: Any, q: int = 4) -> pd.Series:
     return qcut_series(cast(pd.Series, s), q=q)
 
 
-def _get_drivers(schema: DatasetSchema, df: pd.DataFrame | None = None) -> list[str]:
-    if df is None:
-        return []
-    return [c for c in resolve_drivers(df, schema).numeric_columns if is_identified(c)]
+def _driver_pair(
+    schema: DatasetSchema, df: pd.DataFrame | None = None
+) -> tuple[str, str]:
+    active = resolve_drivers(df, schema) if df is not None else schema
+    drivers = get_drivers(active, df)
+    first = drivers[0] if len(drivers) >= 1 else UNIDENTIFIED
+    second = drivers[1] if len(drivers) >= 2 else UNIDENTIFIED
+    return first, second
 
 
 def plot_pairwise_risk_heatmaps(
@@ -50,7 +60,7 @@ def plot_pairwise_risk_heatmaps(
         "Interaction Analysis",
     )
     target_col = schema.target_column
-    driver_x, driver_y = _get_drivers(schema, df=df)
+    driver_x, driver_y = _driver_pair(schema, df=df)
     if (
         df.empty
         or not is_identified(target_col)
@@ -186,7 +196,7 @@ def plot_continuous_binary_interactions(
         "Interaction Analysis",
     )
     target_col = schema.target_column
-    primary_driver, _ = _get_drivers(schema, df=df)
+    primary_driver, _ = _driver_pair(schema, df=df)
     bin_cols = [c for c in schema.binary_columns if c in df.columns and c != target_col]
     if (
         df.empty
@@ -223,7 +233,7 @@ def plot_subgroup_risk_surfaces(
         return _skip(spec, assets_dir, "No subgroup surfaces available.")
     keys = list(surfaces.keys())[:6]
     fig, axes = _grid(len(keys), max_cols=3, col_w=5.5, row_h=4.5)
-    driver_x, driver_y = _get_drivers(schema)
+    driver_x, driver_y = _driver_pair(schema)
     for ax, key in zip(axes, keys):
         _heatmap(
             ax,

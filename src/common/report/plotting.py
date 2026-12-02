@@ -82,8 +82,13 @@ def create_grid(
     return fig, flat[:n_panels]
 
 
-def draw_baseline(ax: Axes, value: float, label: str = "Baseline") -> None:
-    ax.axvline(value, color="#475569", linestyle="--", linewidth=1.2, label=label)
+def draw_baseline(
+    ax: Axes, value: float, label: str = "Baseline", horizontal: bool = False
+) -> None:
+    if horizontal:
+        ax.axhline(value, color="#475569", linestyle="--", linewidth=1.2, label=label)
+    else:
+        ax.axvline(value, color="#475569", linestyle="--", linewidth=1.2, label=label)
 
 
 def draw_barh(
@@ -112,6 +117,8 @@ def draw_heatmap(
     cmap: str = "coolwarm",
     vmin: float | None = None,
     vmax: float | None = None,
+    annot: bool = False,
+    fmt: str = ".2f",
 ) -> Any:
     im = ax.imshow(matrix, cmap=cmap, aspect="auto", vmin=vmin, vmax=vmax)
     ax.set_xticks(np.arange(len(x_labels)))
@@ -119,6 +126,19 @@ def draw_heatmap(
     ax.set_yticks(np.arange(len(y_labels)))
     ax.set_yticklabels(y_labels)
     ax.set_title(title)
+    if annot:
+        for i in range(matrix.shape[0]):
+            for j in range(matrix.shape[1]):
+                val = matrix[i, j]
+                if np.isfinite(val):
+                    ax.text(
+                        j,
+                        i,
+                        format(float(val), fmt),
+                        ha="center",
+                        va="center",
+                        fontsize=8,
+                    )
     return im
 
 
