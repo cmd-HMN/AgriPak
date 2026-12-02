@@ -164,7 +164,7 @@ def _readme_header(combined_report_link: str, root_readme_link: str) -> list[str
         "| `run` | Run 5-fold CV + holdout test comparison, export CSV/MD, generate charts, and build `src/model/README.md` |",
         "| `compare` | Run 5-fold CV + holdout test comparison and export `model_comparison.csv` & `model_comparison.md` |",
         "| `plot` | Generate CV, CV-vs-test, and confusion matrix PNG charts into `--assets` |",
-        "| `report` | Generate charts, CSV/MD results, `src/model/README.md`, and `src/model/report_fragment.md` |",
+        "| `report` | Generate charts, CSV/MD results, `src/model/README.md`, and `src/assets/fragments/model.md` |",
         "| `baseline` | Train Logistic Regression baseline on `train.csv` and report holdout test metrics |",
         "| `help` | Print Rich CLI help panel and options |",
         "",
@@ -176,8 +176,8 @@ def _readme_footer() -> list[str]:
         "## Run",
         "",
         "```bash",
-        "uv run python -m src.model run --input data/splits --target low_yield_risk --output src/model --assets src/model/assets",
-        "uv run python -m src.model compare --input data/splits --target low_yield_risk --assets src/model/assets",
+        "uv run python -m src.model run --input data/splits --target low_yield_risk --output src/model --assets src/assets",
+        "uv run python -m src.model compare --input data/splits --target low_yield_risk --assets src/assets",
         "uv run python -m src.model baseline --input data/splits --target low_yield_risk",
         "```",
         "",
@@ -211,13 +211,18 @@ def generate_model_reports(
     plots: list[PlotArtifact],
     output_dir: Path,
     assets_dir: Path,
+    fragment_path: Path | None = None,
 ) -> tuple[Path, Path]:
     out = ensure_directory(output_dir)
     asset_prefix = relative_asset_prefix(assets_dir, out)
     readme_path = out / "README.md"
-    fragment_path = out / "report_fragment.md"
+    target_fragment = (
+        fragment_path
+        if fragment_path is not None
+        else assets_dir / "fragments" / "model.md"
+    )
     readme_text = build_model_readme(bundle, plots, asset_prefix)
     fragment_text = build_model_fragment(bundle, plots, asset_prefix)
     write_text_file(readme_text, readme_path)
-    write_fragment(fragment_text, fragment_path)
-    return readme_path, fragment_path
+    write_fragment(fragment_text, target_fragment)
+    return readme_path, target_fragment

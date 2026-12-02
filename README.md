@@ -73,7 +73,7 @@ uv run python -m src.data run --input data/raw --output src/data --assets src/da
 uv run python -m src.preprocess split --input data/clean/crop_data_features.csv --output data/splits --target low_yield_risk --seed 42 --test-size 0.2
 uv run python -m src.model baseline --input data/splits --target low_yield_risk
 uv run python -m src.preprocess report --input data/raw --output src/preprocess --assets src/preprocess/assets
-uv run python -m src.common.report --data-fragment src/data/report_fragment.md --preprocess-fragment src/preprocess/report_fragment.md --output src/data/README.md
+uv run python -m src.common.report --data-fragment src/assets/fragments/data.md --preprocess-fragment src/assets/fragments/preprocess.md --output src/data/README.md
 ```
 
 ---
@@ -120,7 +120,7 @@ Run `python -m <package> --help` for full option details.
 | `clean` | Run 5-step cleaning pipeline and export `cleaned_data.csv` |
 | `analyze` | Run statistical EDA and leakage check |
 | `plot` | Generate 14 EDA PNG charts into `--assets` (`src/data/assets`) |
-| `report` | Generate charts, `src/data/report_fragment.md`, and assemble `src/data/README.md` |
+| `report` | Generate charts, `src/assets/fragments/data.md`, and assemble `src/data/README.md` |
 | `help` | Print Rich CLI help panel |
 
 ### `src.preprocess`
@@ -148,7 +148,7 @@ Run `python -m <package> --help` for full option details.
 ### `src.common.report`
 
 ```bash
-uv run python -m src.common.report --data-fragment src/data/report_fragment.md --preprocess-fragment src/preprocess/report_fragment.md --output src/data/README.md
+uv run python -m src.common.report --data-fragment src/assets/fragments/data.md --preprocess-fragment src/assets/fragments/preprocess.md --output src/data/README.md
 ```
 
 ---

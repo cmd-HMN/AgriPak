@@ -17,11 +17,11 @@
 | KNN (k=15) | 0.9133 ± 0.0026 | 0.8949 ± 0.0022 | 0.8525 ± 0.0077 | 0.8732 ± 0.0043 | 0.9116 | 0.8895 | 0.8534 | 0.8711 | 0.9703 | +0.0021 | OK | +0.0140 | OK |
 | Decision Tree | 0.8832 ± 0.0024 | 0.8322 ± 0.0032 | 0.8347 ± 0.0100 | 0.8334 ± 0.0044 | 0.8831 | 0.8290 | 0.8391 | 0.8340 | 0.8730 | -0.0006 | OK | +0.1666 | OVERFIT |
 
-![Stratified 5-Fold CV Performance (Mean ± 1 Std)](assets/cv_metrics_comparison.png)
+![Stratified 5-Fold CV Performance (Mean ± 1 Std)](../assets/cv_metrics_comparison.png)
 
 _Stratified 5-fold cross-validation accuracy, precision, recall, and F1 on the training split_
 
-![CV vs Holdout Test Comparison (F1 & Recall)](assets/cv_vs_test_comparison.png)
+![CV vs Holdout Test Comparison (F1 & Recall)](../assets/cv_vs_test_comparison.png)
 
 _Side-by-side 5-fold CV mean vs holdout test F1 and recall with delta annotations_
 
@@ -50,7 +50,7 @@ _Side-by-side 5-fold CV mean vs holdout test F1 and recall with delta annotation
 - **Holdout Confusion Matrix:** `TN=6,118`, `FP=382`, `FN=426`, `TP=3,074`.
 - **Why It Wins:** Delivers top F1 and ROC-AUC with minimal variance, calibrated probabilities (`predict_proba`) for lowering the decision threshold when higher Recall is needed, fast training, and interpretable weights.
 
-![Holdout Test Confusion Matrix (Selected Model)](assets/selected_model_confusion_matrix.png)
+![Holdout Test Confusion Matrix (Selected Model)](../assets/selected_model_confusion_matrix.png)
 
 _Holdout test confusion matrix for the selected AgriPak project model_
 

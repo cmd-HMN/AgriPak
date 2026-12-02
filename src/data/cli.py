@@ -28,8 +28,8 @@ _SPEC = CLISpec(
 
 _SUBCOMMANDS = ("run", "audit", "clean", "analyze", "plot", "report", "help")
 _DEFAULT_REPORT = Path("src/data/README.md")
-_DEFAULT_FRAGMENT = Path("src/data/report_fragment.md")
-_DEFAULT_PREPROCESS_FRAGMENT = Path("src/preprocess/report_fragment.md")
+_DEFAULT_FRAGMENT = Path("src/assets/fragments/data.md")
+_DEFAULT_PREPROCESS_FRAGMENT = Path("src/assets/fragments/preprocess.md")
 
 
 def _configure_extra(parser: argparse.ArgumentParser) -> None:
@@ -141,7 +141,9 @@ def _run_pipeline_stages(
     clean_res = clean_dataset(raw_df, on_step=lambda s: tick(s, 3.0))
     if save_csv:
         tick("Saving cleaned CSV", 5.0)
-        save_dataframe(clean_res.data, _resolve_csv_output(args.output), source_input=args.input)
+        save_dataframe(
+            clean_res.data, _resolve_csv_output(args.output), source_input=args.input
+        )
     tick("Running analysis", 10.0)
     bundle = run_full_analysis(
         clean_res.data,

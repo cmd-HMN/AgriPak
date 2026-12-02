@@ -7,8 +7,10 @@ from src.common.core.errors import EXIT_SUCCESS
 from src.common.core.io import write_text_file
 from src.common.report.markdown import render_exit_code_table
 
-DATA_FRAGMENT_PATH = Path("src/data/report_fragment.md")
-PREPROCESS_FRAGMENT_PATH = Path("src/preprocess/report_fragment.md")
+FRAGMENTS_DIR = Path("src/assets/fragments")
+DATA_FRAGMENT_PATH = FRAGMENTS_DIR / "data.md"
+PREPROCESS_FRAGMENT_PATH = FRAGMENTS_DIR / "preprocess.md"
+MODEL_FRAGMENT_PATH = FRAGMENTS_DIR / "model.md"
 COMBINED_REPORT_PATH = Path("src/data/README.md")
 
 
@@ -52,7 +54,7 @@ def _reproducibility_section() -> str:
             "```bash",
             "python -m src.data run --input data/raw --output src/data --assets src/data/assets",
             "python -m src.preprocess report --input data/raw --output src/preprocess --assets src/preprocess/assets",
-            "python -m src.common.report --data-fragment src/data/report_fragment.md --preprocess-fragment src/preprocess/report_fragment.md --output src/data/README.md",
+            "python -m src.common.report --data-fragment src/assets/fragments/data.md --preprocess-fragment src/assets/fragments/preprocess.md --output src/data/README.md",
             "```",
             "",
             "## License",

@@ -4,6 +4,7 @@ from src.common.core.io import ensure_directory, write_text_file
 from src.common.core.validation import UNIDENTIFIED
 from src.common.report.assembler import (
     COMBINED_REPORT_PATH,
+    PREPROCESS_FRAGMENT_PATH,
     assemble_combined_report,
     write_fragment,
 )
@@ -179,16 +180,25 @@ def generate_preprocess_reports(
     output_dir: Path,
     asset_prefix: str,
     combined_report_path: Path | None = COMBINED_REPORT_PATH,
+    fragment_path: Path | None = None,
 ) -> tuple[Path, Path]:
     ensure_directory(output_dir)
     readme_path = output_dir / "README.md"
-    fragment_path = output_dir / "report_fragment.md"
+    target_fragment = (
+        fragment_path
+        if fragment_path is not None
+        else (
+            PREPROCESS_FRAGMENT_PATH
+            if combined_report_path is not None
+            else output_dir / "fragments" / "preprocess.md"
+        )
+    )
     readme_text = build_preprocess_readme(bundle, plots, asset_prefix)
     fragment_text = build_preprocess_fragment(bundle, plots, asset_prefix)
     write_text_file(readme_text, readme_path)
-    write_fragment(fragment_text, fragment_path)
+    write_fragment(fragment_text, target_fragment)
     if combined_report_path is not None:
         assemble_combined_report(
-            output_path=combined_report_path, preprocess_fragment_path=fragment_path
+            output_path=combined_report_path, preprocess_fragment_path=target_fragment
         )
-    return readme_path, fragment_path
+    return readme_path, target_fragment

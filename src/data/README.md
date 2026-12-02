@@ -414,7 +414,7 @@ Full preprocessing documentation: [`src/preprocess/README.md`](../preprocess/REA
 ```bash
 python -m src.data run --input data/raw --output src/data --assets src/data/assets
 python -m src.preprocess report --input data/raw --output src/preprocess --assets src/preprocess/assets
-python -m src.common.report --data-fragment src/data/report_fragment.md --preprocess-fragment src/preprocess/report_fragment.md --output src/data/README.md
+python -m src.common.report --data-fragment src/assets/fragments/data.md --preprocess-fragment src/assets/fragments/preprocess.md --output src/data/README.md
 ```
 
 ## License

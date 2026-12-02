@@ -30,7 +30,7 @@ _SPEC = CLISpec(
 
 _SUBCOMMANDS = ("run", "compare", "plot", "report", "baseline", "help")
 _DEFAULT_MODEL_OUT = Path("src/model")
-_DEFAULT_ASSETS_DIR = Path("src/model/assets")
+_DEFAULT_ASSETS_DIR = Path("src/assets")
 
 
 def _configure_extra(parser: argparse.ArgumentParser) -> None:

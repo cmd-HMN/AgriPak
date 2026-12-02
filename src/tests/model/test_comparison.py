@@ -186,7 +186,7 @@ def test_model_cli_run_and_missing_dir(tmp_path: Path) -> None:
     )
     assert proc.returncode == 0, proc.stderr
     assert (out_dir / "README.md").is_file()
-    assert (out_dir / "report_fragment.md").is_file()
+    assert (assets_dir / "fragments" / "model.md").is_file()
     assert (assets_dir / "model_comparison.csv").is_file()
     assert (assets_dir / "model_comparison.md").is_file()
     assert (assets_dir / "cv_metrics_comparison.png").is_file()

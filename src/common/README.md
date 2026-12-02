@@ -41,7 +41,7 @@ schema = infer_schema(df)
 Merge the `src.data` and `src.preprocess` report fragments into the combined report:
 
 ```bash
-python -m src.common.report --data-fragment src/data/report_fragment.md --preprocess-fragment src/preprocess/report_fragment.md --output src/data/README.md
+python -m src.common.report --data-fragment src/assets/fragments/data.md --preprocess-fragment src/assets/fragments/preprocess.md --output src/data/README.md
 ```
 
 ---
