@@ -6,7 +6,7 @@
 
 ![Rows](https://img.shields.io/badge/rows-50,000-blue)
 ![Columns](https://img.shields.io/badge/columns-10-blue)
-![Plots](https://img.shields.io/badge/plots-11%2F14-brightgreen)
+![Plots](https://img.shields.io/badge/plots-14%2F14-brightgreen)
 ![Target](https://img.shields.io/badge/target-fertilizer_used-orange)
 ![Baseline](https://img.shields.io/badge/baseline-49.9%25-informational)
 
@@ -33,7 +33,7 @@ This report is dynamically generated from `data/raw` and provides two high-level
 | Cleaned shape | `50,000` rows x `10` cols |
 | Memory footprint | `12.59 MB` -> `1.48 MB` |
 | Inferred target | `fertilizer_used` (`49.9%` baseline) |
-| Generated charts | `11` / `14` |
+| Generated charts | `14` / `14` |
 
 ---
 
@@ -112,7 +112,7 @@ Source input: `data/raw`
 
 ![Numeric Feature Distributions](assets/numeric_distributions.png)
 
-| column | count | mean | std | median | iqr | min | max | skewness | kurtosis | outlier_count_iqr | outlier_pct |
+| column | count | mean | std | median | iqr | min | max | skewness | kurtosis | outlier_count | outlier_pct |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | rainfall_mm | 50000 | 550.873 | 259.775 | 550.285 | 448.500 | 100.010 | 999.980 | -0.000 | -1.196 | 0 | 0.000 |
 | temperature_c | 50000 | 27.428 | 7.232 | 27.420 | 12.520 | 15.000 | 40.000 | 0.007 | -1.205 | 0 | 0.000 |
@@ -191,7 +191,7 @@ Source input: `data/raw`
 
 ### 2.7 Pairwise Interactions & Condition Combinations
 
-> **pairwise_risk_heatmaps** skipped: plot failed: too many values to unpack (expected 2).
+![Pairwise Driver Risk Heatmap](assets/pairwise_risk_heatmaps.png)
 
 ![Top Risky & Protective Combinations](assets/top_combinations.png)
 
@@ -247,9 +247,9 @@ Evaluated `2,326` multi-feature combinations with `n >= 500`.
 
 ### 2.8 Continuous x Binary Interactions & Subgroup Stability
 
-> **continuous_binary_interactions** skipped: plot failed: too many values to unpack (expected 2).
+![Continuous x Binary Interactions](assets/continuous_binary_interactions.png)
 
-> **subgroup_risk_surfaces** skipped: plot failed: not enough values to unpack (expected 2, got 0).
+![Subgroup Risk Surfaces](assets/subgroup_risk_surfaces.png)
 
 **What the output says:**
 - Primary continuous driver `low_yield_risk` paired with secondary driver `temperature_c` across subgroup `soil_type`.
@@ -283,7 +283,7 @@ Evaluated `2,326` multi-feature combinations with `n >= 500`.
 | crop | 0.0096 | 0.4624 |
 | weather_condition | 0.0059 | 0.4212 |
 | soil_type | 0.0055 | 0.9100 |
-| irrigation_used | 0.0047 | 0.2916 |
+| irrigation_used | 0.0048 | 0.2875 |
 
 **What the output says:**
 - `0` of `12` numeric-by-categorical Kruskal-Wallis pairs are significant after FDR correction (`q < 0.05`).
@@ -320,25 +320,38 @@ Evaluated `2,326` multi-feature combinations with `n >= 500`.
 **What the output says:**
 - Zero columns exceeded the leakage threshold.
 - Zero exact duplicate rows detected.
+- Low numeric outlier rate (max 0.00%), consistent with clean/synthetic bounds.
 - High split-half combination replication (100.0%).
 
 ## Preprocessing & Feature Engineering
 
 - **Rows / Columns:** `50,000` rows, `10` raw columns -> `14` processed columns
 - **Primary Driver:** `low_yield_risk` (inferred risk floor threshold: `0.00`)
-- **Binary Signal Columns (3):** `fertilizer_used, irrigation_used, low_yield_risk`
+- **Binary Signal Columns (2):** `irrigation_used, low_yield_risk`
 - **Engineered Features (4):** `binary_signal_sum, driver_deficit, deficit_x_zero_signal, driver_x_signal_sum`
 
 ### Engineered Feature Definitions
 
-1. `binary_signal_sum`: Row-wise sum of active binary risk flags (`3` columns), capturing cumulative risk.
+1. `binary_signal_sum`: Row-wise sum of active binary risk flags (`2` columns), capturing cumulative risk.
 2. `driver_deficit`: `max(0, 0.00 - low_yield_risk)`, isolating shortfall below the positive-class median.
 3. `deficit_x_zero_signal`: Interaction `driver_deficit * I(binary_signal_sum == 0)`, capturing silent-risk cases.
 4. `driver_x_signal_sum`: Interaction `low_yield_risk * binary_signal_sum`, scaling driver magnitude by active flag count.
 
+![Engineered Feature Distributions](assets/engineered_features.png)
+
+_Distributions of engineered risk signals_
+
+![Target Rate by Binary Signal Sum](assets/signal_sum_risk.png)
+
+_Positive rate across active binary flags_
+
+![Primary Driver Risk Curves by Signal Sum](assets/driver_by_signal_curves.png)
+
+_Primary driver risk curves_
+
 ## Feature Selection & Transformation Summary
 
-- **Selected Features (6):** `fertilizer_used, low_yield_risk, binary_signal_sum, driver_deficit, deficit_x_zero_signal, driver_x_signal_sum`
+- **Selected Features (5):** `low_yield_risk, binary_signal_sum, driver_deficit, deficit_x_zero_signal, driver_x_signal_sum`
 - **Dropped Noise Features (8):** `rainfall_mm, temperature_c, days_to_harvest, irrigation_used, region, soil_type, crop, weather_condition`
 - **Encoding (`onehot`):** `0` categorical -> `0` encoded columns
 - **Scaling (`standard`):** `4` numeric columns (`2` zero-variance)
@@ -350,30 +363,34 @@ Evaluated `2,326` multi-feature combinations with `n >= 500`.
 | rainfall_mm | drop | numeric | spearman | -0.000 | noise: \|spearman\|=0.0001 < 0.03 |
 | temperature_c | drop | numeric | spearman | -0.005 | noise: \|spearman\|=0.0050 < 0.03 |
 | days_to_harvest | drop | numeric | spearman | -0.003 | noise: \|spearman\|=0.0029 < 0.03 |
-| fertilizer_used | keep | binary | spearman | 1.000 | \|spearman\|=1.0000 >= 0.03 |
 | irrigation_used | drop | binary | spearman | 0.005 | noise: \|spearman\|=0.0048 < 0.03 |
 | low_yield_risk | keep | binary | spearman | -0.334 | \|spearman\|=0.3342 >= 0.03 |
 | region | drop | categorical | cramers_v | 0.015 | noise: cramers_v=0.0147 < 0.05 |
 | soil_type | drop | categorical | cramers_v | 0.005 | noise: cramers_v=0.0055 < 0.05 |
 | crop | drop | categorical | cramers_v | 0.010 | noise: cramers_v=0.0096 < 0.05 |
 | weather_condition | drop | categorical | cramers_v | 0.006 | noise: cramers_v=0.0059 < 0.05 |
-| binary_signal_sum | keep | engineered | spearman | 0.516 | domain_engineered_feature |
+| binary_signal_sum | keep | engineered | spearman | -0.259 | domain_engineered_feature |
 | driver_deficit | keep | engineered | spearman | 0.000 | domain_engineered_feature |
+| deficit_x_zero_signal | keep | engineered | spearman | 0.000 | domain_engineered_feature |
 
 ## 5-Fold Stratified CV & Ablation
 
 - **Primary Driver Ablation Delta (HGB):** `+0.0000` ROC-AUC
-- **Noise Removal Lift (HGB):** `+0.0000` ROC-AUC
+- **Noise Removal Lift (HGB):** `-0.0964` ROC-AUC
 
 ### Cross-Validation Results
 
 | feature_set | n_features | logreg_roc_auc | logreg_std | hgb_roc_auc | hgb_std |
 | --- | --- | --- | --- | --- | --- |
-| raw_signal | 2 | 1.000 | 0.000 | 1.000 | 0.000 |
-| engineered_only | 4 | 0.884 | 0.003 | 0.884 | 0.003 |
-| raw_plus_engineered | 6 | 1.000 | 0.000 | 1.000 | 0.000 |
-| all_raw_features | 10 | 1.000 | 0.000 | 1.000 | 0.000 |
-| ablation_no_primary_driver | 5 | 1.000 | 0.000 | 1.000 | 0.000 |
+| raw_signal | 1 | 0.659 | 0.004 | 0.659 | 0.004 |
+| engineered_only | 4 | 0.679 | 0.005 | 0.679 | 0.005 |
+| raw_plus_engineered | 5 | 0.679 | 0.005 | 0.679 | 0.005 |
+| all_raw_features | 9 | 0.755 | 0.004 | 0.756 | 0.003 |
+| ablation_no_primary_driver | 4 | 0.679 | 0.005 | 0.679 | 0.005 |
+
+![5-Fold CV ROC-AUC Comparison](assets/cv_model_comparison.png)
+
+_5-fold CV ROC-AUC comparison_
 
 ---
 
@@ -395,9 +412,9 @@ Full preprocessing documentation: [`src/preprocess/README.md`](../preprocess/REA
 | 99 | EXIT_UNEXPECTED | Unexpected unhandled error |
 
 ```bash
-python -m src.data --input data/raw --output-dir src/data/assets
-python -m src.preprocess --input data/raw --output data/preprocessed/cleaned.parquet
-python -m src.common.report.assembler
+python -m src.data run --input data/raw --output src/data --assets src/data/assets
+python -m src.preprocess report --input data/raw --output src/preprocess --assets src/preprocess/assets
+python -m src.common.report --data-fragment src/data/report_fragment.md --preprocess-fragment src/preprocess/report_fragment.md --output src/data/README.md
 ```
 
 ## License

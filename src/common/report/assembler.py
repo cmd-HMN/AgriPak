@@ -50,9 +50,9 @@ def _reproducibility_section() -> str:
             render_exit_code_table(),
             "",
             "```bash",
-            "python -m src.data --input data/raw --output-dir src/data/assets",
-            "python -m src.preprocess --input data/raw --output data/preprocessed/cleaned.parquet",
-            "python -m src.common.report.assembler",
+            "python -m src.data run --input data/raw --output src/data --assets src/data/assets",
+            "python -m src.preprocess report --input data/raw --output src/preprocess --assets src/preprocess/assets",
+            "python -m src.common.report --data-fragment src/data/report_fragment.md --preprocess-fragment src/preprocess/report_fragment.md --output src/data/README.md",
             "```",
             "",
             "## License",
@@ -70,12 +70,12 @@ def assemble_combined_report(
     data_section = _read_fragment_or_notice(
         data_fragment_path,
         "Data Analysis Report",
-        "python -m src.data --input data/raw --output-dir src/data/assets",
+        "python -m src.data run --input data/raw --output src/data --assets src/data/assets",
     )
     preprocess_section = _read_fragment_or_notice(
         preprocess_fragment_path,
         "Preprocessing Report",
-        "python -m src.preprocess --input data/raw --output data/preprocessed/cleaned.parquet",
+        "python -m src.preprocess report --input data/raw --output src/preprocess --assets src/preprocess/assets",
     )
     combined = (
         "\n\n".join([data_section, preprocess_section, _reproducibility_section()])

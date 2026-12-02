@@ -142,9 +142,9 @@ def _build_section_2_4_and_2_5(
         _append_table(lines, analysis.mann_whitney, float_digits=4)
         lines.append("**What the output says:**")
         for _, row in analysis.mann_whitney.iterrows():
-            med0 = row.get("median_neg", row.get("median_0"))
-            med1 = row.get("median_pos", row.get("median_1"))
-            q_val = _as_float(row.get("p_adj_fdr", row.get("q_fdr", 1.0)), 1.0)
+            med0 = row.get("median_neg")
+            med1 = row.get("median_pos")
+            q_val = _as_float(row.get("p_adj_fdr", 1.0), 1.0)
             lines.append(
                 f"- `{row['feature']}`: median `{_fmt_float(med0, 2)}` (class 0) vs `{_fmt_float(med1, 2)}` (class 1), "
                 f"rank-biserial `{_fmt_float(row.get('rank_biserial'), 3)}`, FDR q-value `{q_val:.3e}`."
@@ -173,20 +173,14 @@ def _build_section_2_6_and_2_7(
         _append_table(lines, analysis.ranked_target_spearman, float_digits=4)
         lines.append("**What the output says:**")
         top_corr = analysis.ranked_target_spearman.iloc[0]
-        rho_col = (
-            "spearman_r"
-            if "spearman_r" in analysis.ranked_target_spearman.columns
-            else "spearman_rho"
-        )
         lines.append(
-            f"- Strongest monotonic predictor of target is `{top_corr['feature']}` (Spearman `rho = {_fmt_float(top_corr[rho_col], 3)}`)."
+            f"- Strongest monotonic predictor of target is `{top_corr['feature']}` (Spearman `rho = {_fmt_float(top_corr['spearman_r'], 3)}`)."
         )
         for col, curve in analysis.decile_curves.items():
             if curve.empty:
                 continue
-            rate_col = "target_rate" if "target_rate" in curve.columns else "rate"
             lines.append(
-                f"- `{col}` decile target rate ranges from `{_as_float(curve[rate_col].min()) * 100:.1f}%` to `{_as_float(curve[rate_col].max()) * 100:.1f}%`."
+                f"- `{col}` decile target rate ranges from `{_as_float(curve['target_rate'].min()) * 100:.1f}%` to `{_as_float(curve['target_rate'].max()) * 100:.1f}%`."
             )
     else:
         lines.append(f"Spearman target ranking: `{UNIDENTIFIED}`.")

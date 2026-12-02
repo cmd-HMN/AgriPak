@@ -4,6 +4,7 @@ import argparse
 import json
 import logging
 from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -75,20 +76,8 @@ def _cmd_baseline(
                 if Path(args.output).suffix
                 else Path(args.output) / "baseline_metrics.json"
             )
-            payload = {
-                "target_column": metrics.target_column,
-                "train_rows": metrics.train_rows,
-                "test_rows": metrics.test_rows,
-                "n_features": metrics.n_features,
-                "accuracy": metrics.accuracy,
-                "precision": metrics.precision,
-                "recall": metrics.recall,
-                "f1": metrics.f1,
-                "roc_auc": metrics.roc_auc,
-                "confusion_matrix": [list(r) for r in metrics.confusion_matrix],
-            }
             state["out_path"] = write_text_file(
-                json.dumps(payload, indent=2) + "\n", out_path
+                json.dumps(asdict(metrics), indent=2) + "\n", out_path
             )
 
     run_with_progress(console, 100.0, "Logistic Regression Baseline", _run)

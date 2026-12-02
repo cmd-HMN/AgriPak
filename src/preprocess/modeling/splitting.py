@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pandas as pd
@@ -48,9 +48,9 @@ def split_train_test(
             "Could not identify target column for stratified train-test split."
         )
     y = extract_binary_target(df, target)
-    if y.nunique() < 2 or int(y.value_counts().min()) < 2:
+    if bool(y.isna().any()) or y.nunique() < 2 or int(y.value_counts().min()) < 2:
         raise TransformError(
-            f"Target column '{target}' needs at least 2 classes with >=2 samples each for stratified split."
+            f"Target column '{target}' needs at least 2 classes with >=2 samples each and no NaNs for stratified split."
         )
     train_raw, test_raw = train_test_split(
         df,
@@ -85,14 +85,4 @@ def save_train_test_split(
     test_path = save_dataframe(
         result.test_df, out_dir / "test.csv", source_input=source_input
     )
-    return SplitResult(
-        train_df=result.train_df,
-        test_df=result.test_df,
-        target_column=result.target_column,
-        test_size=result.test_size,
-        random_state=result.random_state,
-        train_positive_rate=result.train_positive_rate,
-        test_positive_rate=result.test_positive_rate,
-        train_path=train_path,
-        test_path=test_path,
-    )
+    return replace(result, train_path=train_path, test_path=test_path)

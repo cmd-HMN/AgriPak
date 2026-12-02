@@ -4,6 +4,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
+from src.common.core.validation import UNIDENTIFIED
 from src.preprocess.transforms.encoders import build_categorical_encoder
 from src.preprocess.transforms.scalers import build_numeric_scaler
 
@@ -28,7 +29,7 @@ def build_column_transformer(
             [
                 (
                     "imputer",
-                    SimpleImputer(strategy="constant", fill_value="Unidentified"),
+                    SimpleImputer(strategy="constant", fill_value=UNIDENTIFIED),
                 ),
                 ("encoder", build_categorical_encoder(encode_method)),
             ]

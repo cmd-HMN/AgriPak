@@ -120,32 +120,72 @@ def _cmd_clean(
     return EXIT_SUCCESS
 
 
+def _run_pipeline_stages(
+    args: argparse.Namespace,
+    tick: Any,
+    *,
+    save_csv: bool = False,
+    make_plots: bool = False,
+    make_report: bool = False,
+) -> dict[str, Any]:
+    tick("Loading modules", 0.0)
+    from src.common.core.io import load_dataset, save_dataframe
+    from src.data.analysis import run_full_analysis
+    from src.data.cleaning import clean_dataset
+    from src.data.plotting import generate_all_plots
+    from src.data.report import generate_report
+
+    tick("Loading dataset", 5.0)
+    raw_df = load_dataset(args.input)
+    tick("Cleaning dataset", 10.0)
+    clean_res = clean_dataset(raw_df, on_step=lambda s: tick(s, 3.0))
+    if save_csv:
+        tick("Saving cleaned CSV", 5.0)
+        save_dataframe(clean_res.data, _resolve_csv_output(args.output), source_input=args.input)
+    tick("Running analysis", 10.0)
+    bundle = run_full_analysis(
+        clean_res.data,
+        clean_res.schema,
+        raw_text_df=raw_df,
+        min_n=args.min_n,
+        n_splits=args.n_splits,
+        leak_threshold=args.leak_threshold,
+    )
+    plots: list[Any] = []
+    out_report: Path | None = None
+    if make_plots or make_report:
+        tick("Generating plots", 20.0)
+        plots = generate_all_plots(
+            clean_res.data,
+            bundle,
+            args.assets,
+            on_plot=lambda name: tick(f"Plot {name}", 3.0),
+        )
+    if make_report:
+        tick("Writing report", 8.0)
+        out_report = generate_report(
+            raw_df,
+            clean_res,
+            bundle,
+            plots,
+            args.input,
+            report_path=args.report,
+            fragment_path=args.fragment,
+            preprocess_fragment_path=args.preprocess_fragment,
+        )
+    return {"bundle": bundle, "plots": plots, "out_report": out_report}
+
+
 def _cmd_analyze(
     args: argparse.Namespace, console: Console, logger: logging.Logger
 ) -> int:
     state: dict[str, Any] = {}
-
-    def _run(tick: Any) -> None:
-        tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset
-        from src.data.analysis import run_full_analysis
-        from src.data.cleaning import clean_dataset
-
-        tick("Loading dataset", 10.0)
-        raw_df = load_dataset(args.input)
-        tick("Cleaning dataset", 10.0)
-        clean_res = clean_dataset(raw_df, on_step=lambda s: tick(s, 4.0))
-        tick("Running statistical analysis", 10.0)
-        state["bundle"] = run_full_analysis(
-            clean_res.data,
-            clean_res.schema,
-            raw_text_df=raw_df,
-            min_n=args.min_n,
-            n_splits=args.n_splits,
-            leak_threshold=args.leak_threshold,
-        )
-
-    run_with_progress(console, 100.0, "Analyzing Data", _run)
+    run_with_progress(
+        console,
+        100.0,
+        "Analyzing Data",
+        lambda tick: state.update(_run_pipeline_stages(args, tick)),
+    )
     bundle = state["bundle"]
     logger.info("Analysis complete: %d rows", bundle.row_count)
     print_summary_table(
@@ -164,36 +204,12 @@ def _cmd_plot(
     args: argparse.Namespace, console: Console, logger: logging.Logger
 ) -> int:
     state: dict[str, Any] = {}
-
-    def _run(tick: Any) -> None:
-        tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset
-        from src.data.analysis import run_full_analysis
-        from src.data.cleaning import clean_dataset
-        from src.data.plotting import generate_all_plots
-
-        tick("Loading dataset", 5.0)
-        raw_df = load_dataset(args.input)
-        tick("Cleaning dataset", 5.0)
-        clean_res = clean_dataset(raw_df, on_step=lambda s: tick(s, 2.0))
-        tick("Running analysis", 5.0)
-        bundle = run_full_analysis(
-            clean_res.data,
-            clean_res.schema,
-            raw_text_df=raw_df,
-            min_n=args.min_n,
-            n_splits=args.n_splits,
-            leak_threshold=args.leak_threshold,
-        )
-        tick("Generating plots", 25.0)
-        state["plots"] = generate_all_plots(
-            clean_res.data,
-            bundle,
-            args.assets,
-            on_plot=lambda name: tick(f"Plot {name}", 3.5),
-        )
-
-    run_with_progress(console, 100.0, "Generating Plots", _run)
+    run_with_progress(
+        console,
+        100.0,
+        "Generating Plots",
+        lambda tick: state.update(_run_pipeline_stages(args, tick, make_plots=True)),
+    )
     plots = state["plots"]
     generated = sum(1 for p in plots if p.generated)
     logger.info("Generated %d/%d plots in %s", generated, len(plots), args.assets)
@@ -212,51 +228,13 @@ def _cmd_report(
     args: argparse.Namespace, console: Console, logger: logging.Logger
 ) -> int:
     state: dict[str, Any] = {}
-
-    def _run(tick: Any) -> None:
-        tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset
-        from src.data.analysis import run_full_analysis
-        from src.data.cleaning import clean_dataset
-        from src.data.plotting import generate_all_plots
-        from src.data.report import generate_report
-
-        tick("Loading dataset", 5.0)
-        raw_df = load_dataset(args.input)
-        tick("Cleaning dataset", 5.0)
-        clean_res = clean_dataset(raw_df, on_step=lambda s: tick(s, 2.0))
-        tick("Running analysis", 5.0)
-        bundle = run_full_analysis(
-            clean_res.data,
-            clean_res.schema,
-            raw_text_df=raw_df,
-            min_n=args.min_n,
-            n_splits=args.n_splits,
-            leak_threshold=args.leak_threshold,
-        )
-        tick("Generating plots", 25.0)
-        plots = generate_all_plots(
-            clean_res.data,
-            bundle,
-            args.assets,
-            on_plot=lambda name: tick(f"Plot {name}", 3.0),
-        )
-        tick("Writing report", 8.0)
-        state["out"] = generate_report(
-            raw_df,
-            clean_res,
-            bundle,
-            plots,
-            args.input,
-            report_path=args.report,
-            fragment_path=args.fragment,
-            preprocess_fragment_path=args.preprocess_fragment,
-        )
-        state["plots"] = plots
-        state["bundle"] = bundle
-
-    run_with_progress(console, 100.0, "Data Report", _run)
-    out = state["out"]
+    run_with_progress(
+        console,
+        100.0,
+        "Data Report",
+        lambda tick: state.update(_run_pipeline_stages(args, tick, make_report=True)),
+    )
+    out = state["out_report"]
     plots = state["plots"]
     bundle = state["bundle"]
     generated = sum(1 for p in plots if p.generated)
@@ -276,53 +254,14 @@ def _cmd_report(
 def _cmd_run(args: argparse.Namespace, console: Console, logger: logging.Logger) -> int:
     out_csv = _resolve_csv_output(args.output)
     state: dict[str, Any] = {}
-
-    def _run(tick: Any) -> None:
-        tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset, save_dataframe
-        from src.data.analysis import run_full_analysis
-        from src.data.cleaning import clean_dataset
-        from src.data.plotting import generate_all_plots
-        from src.data.report import generate_report
-
-        tick("Loading dataset", 5.0)
-        raw_df = load_dataset(args.input)
-        tick("Cleaning dataset", 5.0)
-        clean_res = clean_dataset(raw_df, on_step=lambda s: tick(s, 2.0))
-        tick("Saving cleaned CSV", 5.0)
-        save_dataframe(clean_res.data, out_csv, source_input=args.input)
-        tick("Running analysis", 5.0)
-        bundle = run_full_analysis(
-            clean_res.data,
-            clean_res.schema,
-            raw_text_df=raw_df,
-            min_n=args.min_n,
-            n_splits=args.n_splits,
-            leak_threshold=args.leak_threshold,
-        )
-        tick("Generating plots", 20.0)
-        plots = generate_all_plots(
-            clean_res.data,
-            bundle,
-            args.assets,
-            on_plot=lambda name: tick(f"Plot {name}", 3.0),
-        )
-        tick("Writing report", 8.0)
-        out_report = generate_report(
-            raw_df,
-            clean_res,
-            bundle,
-            plots,
-            args.input,
-            report_path=args.report,
-            fragment_path=args.fragment,
-            preprocess_fragment_path=args.preprocess_fragment,
-        )
-        state["bundle"] = bundle
-        state["plots"] = plots
-        state["out_report"] = out_report
-
-    run_with_progress(console, 100.0, "Data Pipeline", _run)
+    run_with_progress(
+        console,
+        100.0,
+        "Data Pipeline",
+        lambda tick: state.update(
+            _run_pipeline_stages(args, tick, save_csv=True, make_report=True)
+        ),
+    )
     bundle = state["bundle"]
     plots = state["plots"]
     generated = sum(1 for p in plots if p.generated)

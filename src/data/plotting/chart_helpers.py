@@ -45,7 +45,7 @@ def _baseline(
     if vertical:
         ax.axvline(value, color="#e53e3e", linestyle="--", linewidth=1.2, label=label)
     else:
-        draw_baseline(ax, value, label=label)
+        draw_baseline(ax, value, label=label, horizontal=True)
 
 
 def _barh(
@@ -91,6 +91,8 @@ def _heatmap(
         cmap=cmap,
         vmin=vmin,
         vmax=vmax,
+        annot=annot,
+        fmt=fmt,
     )
     if xlabel:
         ax.set_xlabel(xlabel)

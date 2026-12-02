@@ -27,5 +27,7 @@ def test_preprocess_report_single_source_of_truth(
     readme_text = readme_path.read_text(encoding="utf-8")
     assert "Preprocessing & Feature Engineering" in readme_text
     assert len(frag_text) > 0
-    for match in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme_text):
+    matches = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", readme_text)
+    assert len(matches) > 0
+    for match in matches:
         assert (readme_path.parent / match).exists()

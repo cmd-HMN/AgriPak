@@ -92,6 +92,7 @@ def _score_group(
     df: pd.DataFrame,
     cols: list[str],
     eng_cols: list[str],
+    target_col: str,
     group: str,
     target: pd.Series,
     min_spearman: float,
@@ -101,7 +102,7 @@ def _score_group(
     dropped: list[str] = []
     rows: list[dict[str, object]] = []
     for col in cols:
-        if col in df.columns and col not in eng_cols:
+        if col in df.columns and col not in eng_cols and col != target_col:
             keep, row = _evaluate_column(
                 df, col, group, target, min_spearman, min_cramers_v
             )
@@ -143,6 +144,7 @@ def select_features(
         df,
         list(active.numeric_columns),
         eng_cols,
+        active.target_column,
         "numeric",
         target,
         min_spearman,
@@ -152,6 +154,7 @@ def select_features(
         df,
         list(active.binary_columns),
         eng_cols,
+        active.target_column,
         "binary",
         target,
         min_spearman,
@@ -161,6 +164,7 @@ def select_features(
         df,
         list(active.categorical),
         eng_cols,
+        active.target_column,
         "categorical",
         target,
         min_spearman,

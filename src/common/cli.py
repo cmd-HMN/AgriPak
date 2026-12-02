@@ -94,7 +94,6 @@ def run_with_progress(
     description: str,
     runner: Callable[[Any], None],
 ) -> None:
-    _ = console
     total_f = max(1.0, float(total))
     with Progress(
         SpinnerColumn(),

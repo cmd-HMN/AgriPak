@@ -21,22 +21,10 @@ class ScalingResult:
     stds: dict[str, float]
 
 
-def _build_standard() -> StandardScaler:
-    return StandardScaler()
-
-
-def _build_robust() -> RobustScaler:
-    return RobustScaler()
-
-
-def _build_minmax() -> MinMaxScaler:
-    return MinMaxScaler()
-
-
 _SCALERS: dict[str, Callable[[], Any]] = {
-    "standard": _build_standard,
-    "robust": _build_robust,
-    "minmax": _build_minmax,
+    "standard": StandardScaler,
+    "robust": RobustScaler,
+    "minmax": MinMaxScaler,
 }
 
 

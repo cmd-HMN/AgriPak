@@ -19,27 +19,27 @@ from src.common.report.plotting import (
 from src.preprocess.modeling.workflow import PreprocessBundle
 
 _SPEC_ENG = PlotSpec(
+    "engineered_features",
     "engineered_features.png",
     "Engineered Feature Distributions",
-    "Mean/Std across engineered signals",
     "Distributions of engineered risk signals",
 )
 _SPEC_SIG = PlotSpec(
+    "signal_sum_risk",
     "signal_sum_risk.png",
     "Target Rate by Binary Signal Sum",
-    "Monotonic risk escalation",
     "Positive rate across active binary flags",
 )
 _SPEC_DRV = PlotSpec(
+    "driver_by_signal_curves",
     "driver_by_signal_curves.png",
     "Primary Driver Risk Curves by Signal Sum",
-    "Stratified quantile risk",
     "Primary driver risk curves",
 )
 _SPEC_CV = PlotSpec(
+    "cv_model_comparison",
     "cv_model_comparison.png",
     "5-Fold CV ROC-AUC Comparison",
-    "LogisticRegression vs HistGradientBoosting",
     "5-fold CV ROC-AUC comparison",
 )
 

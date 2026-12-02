@@ -94,9 +94,9 @@ def collect_synthetic_notes(
     notes: list[str] = []
     if qa.duplicate_count == 0:
         notes.append("Zero exact duplicate rows detected.")
-    if not shape.empty and "outlier_rate_pct" in shape.columns:
+    if not shape.empty and "outlier_pct" in shape.columns:
         max_out = float(
-            cast(Any, pd.to_numeric(shape["outlier_rate_pct"], errors="coerce")).max()
+            cast(Any, pd.to_numeric(shape["outlier_pct"], errors="coerce")).max()
         )
         if np.isfinite(max_out) and max_out < 1.0:
             notes.append(

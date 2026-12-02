@@ -12,3 +12,4 @@ def test_run_full_analysis_and_no_fe_fields(eda_df: pd.DataFrame) -> None:
     assert not result.numeric_shape.empty
     assert not hasattr(result, "engineered_features")
     assert not hasattr(result, "selected_features")
+    assert any("outlier rate" in note for note in result.synthetic_notes)

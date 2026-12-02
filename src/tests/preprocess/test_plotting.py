@@ -13,6 +13,9 @@ def test_generate_preprocess_plots_4_artifacts(
     result = run_preprocess_pipeline(df, n_splits=3)
     artifacts = generate_preprocess_plots(result, tmp_path / "assets")
     assert len(artifacts) == 4
+    generated = [a for a in artifacts if a.generated and a.path is not None]
+    assert len(generated) == 4
+    assert all(a.path is not None and a.path.suffix == ".png" for a in generated)
 
 
 def test_generate_preprocess_plots_skips_unidentified(tmp_path: Path) -> None:

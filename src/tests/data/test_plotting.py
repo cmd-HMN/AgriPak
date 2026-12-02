@@ -14,6 +14,8 @@ def test_generate_all_plots_produces_14_artifacts(
     result = run_full_analysis(eda_df, schema)
     artifacts = generate_all_plots(eda_df, result, tmp_path / "assets")
     assert len(artifacts) == 14
+    by_id = {a.plot_id: a for a in artifacts}
+    assert by_id["pairwise_risk_heatmaps"].generated
 
 
 def test_generate_all_plots_skips_when_unidentified(tmp_path: Path) -> None:

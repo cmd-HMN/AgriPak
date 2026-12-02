@@ -62,7 +62,14 @@ def _resolve_combined_report(args: argparse.Namespace) -> Path | None:
     return None
 
 
-def _cmd_run(args: argparse.Namespace, console: Console) -> int:
+def _run_and_report(
+    args: argparse.Namespace,
+    console: Console,
+    *,
+    label: str,
+    summary_title: str,
+    summary_rows_fn: Any,
+) -> int:
     out_dir = Path(args.output)
     assets_dir = Path(args.assets)
     state: dict[str, Any] = {}
@@ -87,24 +94,29 @@ def _cmd_run(args: argparse.Namespace, console: Console) -> int:
         )
         tick("Writing reports", 5.0)
         prefix = relative_asset_prefix(assets_dir, out_dir)
-        generate_preprocess_reports(
+        state["paths"] = generate_preprocess_reports(
             bundle, plots, out_dir, prefix, _resolve_combined_report(args)
         )
         state["rows"] = len(df)
         state["bundle"] = bundle
 
-    run_with_progress(console, 100.0, "Preprocess Pipeline", _run)
-    bundle = state["bundle"]
-    print_summary_table(
+    run_with_progress(console, 100.0, label, _run)
+    print_summary_table(console, summary_title, summary_rows_fn(state))
+    return EXIT_SUCCESS
+
+
+def _cmd_run(args: argparse.Namespace, console: Console) -> int:
+    return _run_and_report(
+        args,
         console,
-        "Preprocess Pipeline",
-        [
-            ("Rows", str(state["rows"])),
-            ("Selected", str(len(bundle.selection.selected_features))),
-            ("Ablation Delta", f"{bundle.evaluation.ablation_delta:+.4f}"),
+        label="Preprocess Pipeline",
+        summary_title="Preprocess Pipeline",
+        summary_rows_fn=lambda s: [
+            ("Rows", str(s["rows"])),
+            ("Selected", str(len(s["bundle"].selection.selected_features))),
+            ("Ablation Delta", f"{s['bundle'].evaluation.ablation_delta:+.4f}"),
         ],
     )
-    return EXIT_SUCCESS
 
 
 def _cmd_transform(args: argparse.Namespace, console: Console) -> int:
@@ -281,38 +293,16 @@ def _cmd_plot(args: argparse.Namespace, console: Console) -> int:
 
 
 def _cmd_report(args: argparse.Namespace, console: Console) -> int:
-    out_dir = Path(args.output)
-    assets_dir = Path(args.assets)
-    state: dict[str, Any] = {}
-
-    def _run(tick: Any) -> None:
-        tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset
-        from src.common.report.assembler import relative_asset_prefix
-        from src.preprocess.modeling.workflow import run_preprocess_pipeline
-        from src.preprocess.outputs.feature_charts import generate_preprocess_plots
-        from src.preprocess.outputs.reporting import generate_preprocess_reports
-
-        tick("Loading dataset", 10.0)
-        df = load_dataset(Path(args.input))
-        tick("Running pipeline", 10.0)
-        bundle = run_preprocess_pipeline(df, run_cv=True)
-        tick("Generating plots", 45.0)
-        plots = generate_preprocess_plots(
-            bundle, assets_dir, on_plot=lambda p: tick(f"Plot {p}", 6.25)
-        )
-        tick("Writing reports", 5.0)
-        prefix = relative_asset_prefix(assets_dir, out_dir)
-        state["paths"] = generate_preprocess_reports(
-            bundle, plots, out_dir, prefix, _resolve_combined_report(args)
-        )
-
-    run_with_progress(console, 100.0, "Preprocess Report", _run)
-    readme_p, frag_p = state["paths"]
-    print_summary_table(
-        console, "Reports", [("README", str(readme_p)), ("Fragment", str(frag_p))]
+    return _run_and_report(
+        args,
+        console,
+        label="Preprocess Report",
+        summary_title="Reports",
+        summary_rows_fn=lambda s: [
+            ("README", str(s["paths"][0])),
+            ("Fragment", str(s["paths"][1])),
+        ],
     )
-    return EXIT_SUCCESS
 
 
 def _cmd_split(args: argparse.Namespace, console: Console) -> int:

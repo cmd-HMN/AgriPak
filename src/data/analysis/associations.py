@@ -8,6 +8,7 @@ import pandas as pd
 from scipy import stats
 
 from src.common.dataset.columns import is_identified
+from src.common.dataset.stats import compute_cramers_v_with_pvalue
 from src.data.analysis.types import (
     _binary_target,
     _flt,
@@ -20,18 +21,10 @@ from src.data.analysis.types import (
 
 
 def _bh_fdr(p_values: Sequence[float]) -> list[float]:
-    n = len(p_values)
-    if n == 0:
+    if not p_values:
         return []
-    arr = np.asarray(p_values, dtype=float)
-    order = np.argsort(arr)
-    ranked, adj, prev = arr[order], np.empty(n, dtype=float), 1.0
-    for i in range(n - 1, -1, -1):
-        prev = min(1.0, max(0.0, min(prev, float(ranked[i]) * n / (i + 1))))
-        adj[i] = prev
-    out = np.empty(n, dtype=float)
-    out[order] = adj
-    return [float(v) for v in out]
+    arr = np.clip(np.asarray(p_values, dtype=float), 0.0, 1.0)
+    return [float(v) for v in stats.false_discovery_control(arr, method="bh")]
 
 
 def _bin_assoc(s: pd.Series, n_bins: int = 4) -> pd.Series:
@@ -140,12 +133,7 @@ def compute_cramers_v(x: pd.Series, y: pd.Series) -> tuple[float, float]:
         or int(_s(pair["y"]).nunique()) < 2
     ):
         return 0.0, 1.0
-    ct = pd.crosstab(pair["x"], pair["y"])
-    denom = int(ct.to_numpy().sum()) * min(ct.shape[0] - 1, ct.shape[1] - 1)
-    if denom <= 0:
-        return 0.0, 1.0
-    chi: Any = stats.chi2_contingency(ct)
-    return min(1.0, float(np.sqrt(max(0.0, _flt(chi[0]) / denom)))), _flt(chi[1])
+    return compute_cramers_v_with_pvalue(_s(pair["x"]), _s(pair["y"]))
 
 
 def compute_cramers_v_tables(

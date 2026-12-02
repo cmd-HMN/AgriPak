@@ -7,18 +7,26 @@ from scipy import stats
 from src.common.core.validation import as_series, to_float, to_numeric_series
 
 
-def compute_cramers_v(left: pd.Series, right: pd.Series) -> float:
+def compute_cramers_v_with_pvalue(
+    left: pd.Series, right: pd.Series
+) -> tuple[float, float]:
     table = pd.crosstab(left.astype(str), right.astype(str))
     if table.shape[0] < 2 or table.shape[1] < 2:
-        return 0.0
+        return 0.0, 1.0
     n = float(table.to_numpy().sum())
     if n <= 0.0:
-        return 0.0
-    chi2 = to_float(stats.chi2_contingency(table, correction=False)[0], 0.0)
+        return 0.0, 1.0
+    chi2_res = stats.chi2_contingency(table, correction=False)
+    chi2 = to_float(chi2_res[0], 0.0)
+    pval = to_float(chi2_res[1], 1.0)
     denom = n * float(min(table.shape[0] - 1, table.shape[1] - 1))
     if denom <= 0.0:
-        return 0.0
-    return float(math.sqrt(max(0.0, chi2 / denom)))
+        return 0.0, 1.0
+    return min(1.0, float(math.sqrt(max(0.0, chi2 / denom)))), pval
+
+
+def compute_cramers_v(left: pd.Series, right: pd.Series) -> float:
+    return compute_cramers_v_with_pvalue(left, right)[0]
 
 
 def _numeric_shape_row(col: str, vals: pd.Series) -> dict[str, object]:
@@ -35,6 +43,8 @@ def _numeric_shape_row(col: str, vals: pd.Series) -> dict[str, object]:
         "std": to_float(vals.std(ddof=1), 0.0) if len(vals) > 1 else 0.0,
         "median": to_float(vals.median(), 0.0),
         "iqr": iqr,
+        "min": float(vals.min()),
+        "max": float(vals.max()),
         "skewness": to_float(vals.skew(), 0.0) if len(vals) > 2 else 0.0,
         "kurtosis": to_float(vals.kurt(), 0.0) if len(vals) > 3 else 0.0,
         "outlier_count": outliers,

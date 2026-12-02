@@ -50,9 +50,6 @@ class TransformError(PipelineError):
     exit_code: int = 9
 
 
-DataPipelineError = PipelineError
-
-
 EXIT_CODE_TABLE: tuple[tuple[int, str, str], ...] = (
     (EXIT_SUCCESS, "EXIT_SUCCESS", "Pipeline completed successfully"),
     (

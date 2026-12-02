@@ -43,19 +43,15 @@ def _validate_non_empty_file(file_path: Path) -> None:
         raise EmptyDataError(f"Input file is empty (0 bytes): '{file_path}'")
 
 
-def _read_delimited(
+def _read_by_ext(
     file_path: Path, ext: str, encoding: str, raw_text: bool
 ) -> pd.DataFrame:
-    sep = "\t" if ext == ".tsv" else ","
-    kwargs: dict[str, Any] = {"sep": sep, "encoding": encoding}
-    if raw_text:
-        kwargs.update({"dtype": str, "keep_default_na": False, "na_filter": False})
-    return pd.read_csv(file_path, **kwargs)
-
-
-def _read_structured(
-    file_path: Path, ext: str, encoding: str, raw_text: bool
-) -> pd.DataFrame:
+    if ext in {".csv", ".tsv"}:
+        sep = "\t" if ext == ".tsv" else ","
+        kwargs: dict[str, Any] = {"sep": sep, "encoding": encoding}
+        if raw_text:
+            kwargs.update({"dtype": str, "keep_default_na": False, "na_filter": False})
+        return pd.read_csv(file_path, **kwargs)
     if ext == ".json":
         if raw_text:
             return pd.read_json(
@@ -72,10 +68,7 @@ def _read_single_file(file_path: Path, encoding: str, raw_text: bool) -> pd.Data
     _validate_non_empty_file(file_path)
     ext = file_path.suffix.lower()
     try:
-        if ext in {".csv", ".tsv"}:
-            df = _read_delimited(file_path, ext, encoding, raw_text)
-        else:
-            df = _read_structured(file_path, ext, encoding, raw_text)
+        df = _read_by_ext(file_path, ext, encoding, raw_text)
     except (EmptyDataError, MalformedDataError):
         raise
     except pd.errors.EmptyDataError as exc:
