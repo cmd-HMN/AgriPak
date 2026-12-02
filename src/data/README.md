@@ -14,9 +14,10 @@
 **[2. Statistical Audit](#2-data-quality--exploratory-statistical-audit)** |
 **[3. Cleaning](#3-data-cleaning-audit)** |
 **[4. Leakage Check](#4-leakage-sanity-check)** |
-**[5. Feature Engineering](#5-feature-engineering--model-validation)** |
-**[6. Exit Codes & Reproducibility](#6-cli-exit-codes--reproducibility)** |
-**[Project README](../../README.md)**
+**[5. Preprocessing](#preprocessing--feature-engineering)** |
+**[6. Exit Codes](#6-cli-exit-codes--reproducibility)**
+
+[Root](../../README.md) · **Data** · [Preprocess](../preprocess/README.md) · [Model](../model/README.md) · [Common](../common/README.md)
 
 </div>
 
@@ -337,15 +338,15 @@ Evaluated `2,326` multi-feature combinations with `n >= 500`.
 3. `deficit_x_zero_signal`: Interaction `driver_deficit * I(binary_signal_sum == 0)`, capturing silent-risk cases.
 4. `driver_x_signal_sum`: Interaction `low_yield_risk * binary_signal_sum`, scaling driver magnitude by active flag count.
 
-![Engineered Feature Distributions](assets/engineered_features.png)
+![Engineered Feature Distributions](../preprocess/assets/engineered_features.png)
 
 _Distributions of engineered risk signals_
 
-![Target Rate by Binary Signal Sum](assets/signal_sum_risk.png)
+![Target Rate by Binary Signal Sum](../preprocess/assets/signal_sum_risk.png)
 
 _Positive rate across active binary flags_
 
-![Primary Driver Risk Curves by Signal Sum](assets/driver_by_signal_curves.png)
+![Primary Driver Risk Curves by Signal Sum](../preprocess/assets/driver_by_signal_curves.png)
 
 _Primary driver risk curves_
 
@@ -388,7 +389,7 @@ _Primary driver risk curves_
 | all_raw_features | 9 | 0.755 | 0.004 | 0.756 | 0.003 |
 | ablation_no_primary_driver | 4 | 0.679 | 0.005 | 0.679 | 0.005 |
 
-![5-Fold CV ROC-AUC Comparison](assets/cv_model_comparison.png)
+![5-Fold CV ROC-AUC Comparison](../preprocess/assets/cv_model_comparison.png)
 
 _5-fold CV ROC-AUC comparison_
 

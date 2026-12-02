@@ -2,7 +2,7 @@
 
 # AgriPak Model Comparison & Baseline
 
-[Combined Report](../data/README.md) · [Repository Root](../../README.md)
+[Root](../../README.md) · [Data](../data/README.md) · [Preprocess](../preprocess/README.md) · **Model** · [Common](../common/README.md)
 
 </div>
 
@@ -16,6 +16,7 @@
 | `report` | Generate charts, CSV/MD results, `src/model/README.md`, and `src/assets/fragments/model.md` |
 | `baseline` | Train Logistic Regression baseline on `train.csv` and report holdout test metrics |
 | `help` | Print Rich CLI help panel and options |
+
 ## Model Comparison Overview
 
 - **Target Column:** `low_yield_risk`

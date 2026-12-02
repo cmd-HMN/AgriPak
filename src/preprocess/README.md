@@ -2,7 +2,7 @@
 
 # AgriPak Preprocessing & Feature Engineering
 
-[Combined Report](../data/README.md) · [Repository Root](../../README.md)
+[Root](../../README.md) · [Data](../data/README.md) · **Preprocess** · [Model](../model/README.md) · [Common](../common/README.md)
 
 </div>
 
@@ -13,6 +13,7 @@
 3. `select_features` (Spearman & Cramer's V filtering)
 4. `encode_categorical_columns` & `scale_numeric_columns`
 5. `evaluate_feature_sets` (5-fold StratifiedKFold ROC-AUC + ablation)
+
 ## Preprocessing & Feature Engineering
 
 - **Rows / Columns:** `50,000` rows, `10` raw columns -> `14` processed columns
