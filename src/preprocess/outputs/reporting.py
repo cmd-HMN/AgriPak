@@ -6,6 +6,7 @@ from src.common.report.assembler import (
     COMBINED_REPORT_PATH,
     PREPROCESS_FRAGMENT_PATH,
     assemble_combined_report,
+    relative_asset_prefix,
     write_fragment,
 )
 from src.common.report.markdown import (
@@ -122,7 +123,7 @@ def _readme_header(combined_report_link: str, root_readme_link: str) -> list[str
         "",
         "# AgriPak Preprocessing & Feature Engineering",
         "",
-        f"[Combined Report]({combined_report_link}) · [Repository Root]({root_readme_link})",
+        f"[Root]({root_readme_link}) · [Data]({combined_report_link}) · **Preprocess** · [Model](../model/README.md) · [Common](../common/README.md)",
         "",
         "</div>",
         "",
@@ -171,7 +172,7 @@ def build_preprocess_readme(
     header = "\n".join(_readme_header(combined_report_link, root_readme_link))
     body = render_preprocess_sections(bundle, plots, asset_prefix)
     footer = "\n".join(_readme_footer())
-    return f"{header}{body}\n{footer}"
+    return f"{header}\n{body}\n{footer}"
 
 
 def generate_preprocess_reports(
@@ -193,8 +194,13 @@ def generate_preprocess_reports(
             else output_dir / "fragments" / "preprocess.md"
         )
     )
+    fragment_asset_prefix = (
+        relative_asset_prefix(output_dir / asset_prefix, combined_report_path.parent)
+        if combined_report_path is not None
+        else asset_prefix
+    )
     readme_text = build_preprocess_readme(bundle, plots, asset_prefix)
-    fragment_text = build_preprocess_fragment(bundle, plots, asset_prefix)
+    fragment_text = build_preprocess_fragment(bundle, plots, fragment_asset_prefix)
     write_text_file(readme_text, readme_path)
     write_fragment(fragment_text, target_fragment)
     if combined_report_path is not None:

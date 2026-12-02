@@ -153,7 +153,7 @@ def _readme_header(combined_report_link: str, root_readme_link: str) -> list[str
         "",
         "# AgriPak Model Comparison & Baseline",
         "",
-        f"[Combined Report]({combined_report_link}) · [Repository Root]({root_readme_link})",
+        f"[Root]({root_readme_link}) · [Data]({combined_report_link}) · [Preprocess](../preprocess/README.md) · **Model** · [Common](../common/README.md)",
         "",
         "</div>",
         "",
@@ -203,7 +203,7 @@ def build_model_readme(
     header = "\n".join(_readme_header(combined_report_link, root_readme_link))
     body = render_model_sections(bundle, plots, asset_prefix)
     footer = "\n".join(_readme_footer())
-    return f"{header}{body}\n{footer}"
+    return f"{header}\n{body}\n{footer}"
 
 
 def generate_model_reports(

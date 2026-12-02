@@ -14,9 +14,10 @@
 **[2. Statistical Audit](#2-data-quality--exploratory-statistical-audit)** |
 **[3. Cleaning](#3-data-cleaning-audit)** |
 **[4. Leakage Check](#4-leakage-sanity-check)** |
-**[5. Feature Engineering](#5-feature-engineering--model-validation)** |
-**[6. Exit Codes & Reproducibility](#6-cli-exit-codes--reproducibility)** |
-**[Project README](../../README.md)**
+**[5. Preprocessing](#preprocessing--feature-engineering)** |
+**[6. Exit Codes](#6-cli-exit-codes--reproducibility)**
+
+[Root](../../README.md) · **Data** · [Preprocess](../preprocess/README.md) · [Model](../model/README.md) · [Common](../common/README.md)
 
 </div>
 

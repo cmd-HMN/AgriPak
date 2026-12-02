@@ -18,6 +18,8 @@
 **[Testing](#testing)** |
 **[License](#license)**
 
+**Root** · [Data](src/data/README.md) · [Preprocess](src/preprocess/README.md) · [Model](src/model/README.md) · [Common](src/common/README.md)
+
 </div>
 
 ---
@@ -33,11 +35,12 @@ AgriPak is a Python project that provides two high-level capabilities:
 | --- | --- |
 | [Full Data Analysis Report](src/data/README.md) | Dynamically generated statistical audit, cleaning log, leakage check, and visualizations |
 | [Preprocessing Guide](src/preprocess/README.md) | Feature engineering, encoding, scaling, signal selection, and CV CLI guide |
-| [Baseline Model Guide](src/model/README.md) | Holdout Logistic Regression baseline CLI, test metrics, and exit codes |
+| [Model Comparison & Baseline Guide](src/model/README.md) | 5-fold CV multi-model comparison, selection justification, charts, and baseline CLI |
 | [Common Utilities](src/common/README.md) | Shared schema inference, IO, centralized error codes, and report assembler |
 | [EDA Notebook](notebooks/data/d.ipynb) | Interactive data audit, cleaning, and leakage analysis (`data/clean/crop_data_clean.csv`) |
 | [Feature Engineering Notebook](notebooks/preprocess/p.ipynb) | Plot-driven feature engineering, CV validation, and feature selection (`data/clean/crop_data_features.csv`) |
 | [Baseline Model Notebook](notebooks/models/m.ipynb) | Reproducible 80/20 stratified Logistic Regression baseline and confusion matrix |
+| [Model Comparison Notebook](notebooks/models/ms.ipynb) | 6-model stratified 5-fold CV, holdout evaluation, gap audit, and model selection |
 
 ---
 
@@ -142,6 +145,10 @@ Run `python -m <package> --help` for full option details.
 
 | Command | Description |
 | --- | --- |
+| `run` | Run 6-model 5-fold CV + holdout test comparison, export CSV/MD, generate charts, and build `src/model/README.md` |
+| `compare` | Run 6-model 5-fold CV + holdout test comparison and export `model_comparison.csv` & `model_comparison.md` |
+| `plot` | Generate CV, CV-vs-test, and confusion matrix PNG charts into `--assets` (`src/assets`) |
+| `report` | Generate charts, CSV/MD results, `src/model/README.md`, and `src/assets/fragments/model.md` |
 | `baseline` | Train Logistic Regression on `train.csv` and report Accuracy, Precision, Recall, F1, ROC-AUC |
 | `help` | Print Rich CLI help panel |
 
