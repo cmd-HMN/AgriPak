@@ -52,9 +52,7 @@ def _plot_cv_metrics(bundle: ComparisonBundle, out_dir: Path) -> PlotArtifact:
         ax.bar(x + offset, means, width, yerr=stds, capsize=3, label=label, alpha=0.9)
     ax.set_xticks(x)
     ax.set_xticklabels(df["model"].astype(str).tolist(), rotation=15, ha="right")
-    min_val = min(
-        float(np.min(df[f"cv_{m}_mean"].to_numpy(dtype=float))) for m in metrics
-    )
+    min_val = float(df[[f"cv_{m}_mean" for m in metrics]].to_numpy(dtype=float).min())
     ax.set_ylim(max(0.0, min(0.75, min_val - 0.05)), 1.0)
     ax.set_ylabel(f"{bundle.n_splits}-Fold CV Score")
     ax.set_title(

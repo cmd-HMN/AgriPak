@@ -29,23 +29,22 @@ _SPEC = CLISpec(
 )
 
 _SUBCOMMANDS = ("run", "compare", "plot", "report", "baseline", "help")
+_WORKFLOW_FLAGS = {
+    "compare": (False, False),
+    "plot": (True, False),
+    "report": (True, True),
+    "run": (True, True),
+}
 _DEFAULT_MODEL_OUT = Path("src/model")
 _DEFAULT_ASSETS_DIR = Path("src/assets")
 
 
 def _configure_extra(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "command",
-        nargs="?",
-        default="baseline",
-        choices=_SUBCOMMANDS,
-    )
+    parser.add_argument("command", nargs="?", default="baseline", choices=_SUBCOMMANDS)
     parser.add_argument("--target", type=str, default=None)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--cv-splits", type=int, default=5)
-    parser.add_argument(
-        "--output", "--output-dir", dest="output", type=Path, default=None
-    )
+    parser.add_argument("--output", "--output-dir", dest="output", type=Path, default=None)
     parser.add_argument("--assets", type=Path, default=_DEFAULT_ASSETS_DIR)
 
 
@@ -56,30 +55,21 @@ def _cmd_baseline(
 
     def _run(tick: Any) -> None:
         tick("Loading modules", 0.0)
-        from src.model.baseline import (
-            load_split_folder,
-            train_evaluate_logistic,
-        )
+        from src.model.baseline import load_split_folder, train_evaluate_logistic
 
         tick("Loading train/test splits", 20.0)
         train_df, test_df = load_split_folder(Path(args.input))
         tick("Training Logistic Regression baseline", 55.0)
         metrics = train_evaluate_logistic(
-            train_df,
-            test_df,
-            target_column=args.target,
-            random_state=args.seed,
+            train_df, test_df, target_column=args.target, random_state=args.seed
         )
         state["metrics"] = metrics
         if args.output is not None:
             tick("Saving metrics JSON", 15.0)
             from src.common.io import write_text_file
 
-            out_path = (
-                Path(args.output)
-                if Path(args.output).suffix
-                else Path(args.output) / "baseline_metrics.json"
-            )
+            out = Path(args.output)
+            out_path = out if out.suffix else out / "baseline_metrics.json"
             state["out_path"] = write_text_file(
                 json.dumps(asdict(metrics), indent=2) + "\n", out_path
             )
@@ -123,13 +113,13 @@ def _cmd_comparison_workflow(
 
     def _run(tick: Any) -> None:
         tick("Loading comparison modules", 0.0)
-        from src.model.comparison import (
-            run_comparison_from_dir,
-            save_comparison_results,
-        )
+        from src.model.baseline import load_split_folder
+        from src.model.comparison import run_model_comparison, save_comparison_results
 
-        bundle = run_comparison_from_dir(
-            Path(args.input),
+        train_df, test_df = load_split_folder(Path(args.input))
+        bundle = run_model_comparison(
+            train_df,
+            test_df,
             target_column=args.target,
             n_splits=int(args.cv_splits),
             random_state=int(args.seed),
@@ -137,28 +127,22 @@ def _cmd_comparison_workflow(
         )
         state["bundle"] = bundle
         tick("Saving CSV & Markdown comparison tables", 6.0)
-        csv_path, md_path = save_comparison_results(bundle, assets_dir)
-        state["csv_path"] = csv_path
-        state["md_path"] = md_path
+        state["csv_path"], state["md_path"] = save_comparison_results(bundle, assets_dir)
         plots: list[Any] = []
         if with_plots or with_report:
             from src.model.charts import generate_model_plots
 
             plots = generate_model_plots(
-                bundle,
-                assets_dir,
-                on_plot=lambda pid: tick(f"Plotting {pid}", 6.0),
+                bundle, assets_dir, on_plot=lambda pid: tick(f"Plotting {pid}", 6.0)
             )
             state["plots"] = plots
         if with_report:
             tick("Assembling src/model/README.md", 10.0)
             from src.model.report import generate_model_reports
 
-            readme_path, fragment_path = generate_model_reports(
+            state["readme_path"], _ = generate_model_reports(
                 bundle, plots, output_dir=output_dir, assets_dir=assets_dir
             )
-            state["readme_path"] = readme_path
-            state["fragment_path"] = fragment_path
 
     run_with_progress(console, 100.0, f"Model Pipeline ({args.command})", _run)
     bundle = state["bundle"]
@@ -201,17 +185,10 @@ def _execute(args: argparse.Namespace, console: Console, logger: logging.Logger)
         return EXIT_SUCCESS
     if args.command == "baseline":
         return _cmd_baseline(args, console, logger)
-    if args.command == "compare":
+    if args.command in _WORKFLOW_FLAGS:
+        with_plots, with_report = _WORKFLOW_FLAGS[args.command]
         return _cmd_comparison_workflow(
-            args, console, logger, with_plots=False, with_report=False
-        )
-    if args.command == "plot":
-        return _cmd_comparison_workflow(
-            args, console, logger, with_plots=True, with_report=False
-        )
-    if args.command in {"report", "run"}:
-        return _cmd_comparison_workflow(
-            args, console, logger, with_plots=True, with_report=True
+            args, console, logger, with_plots=with_plots, with_report=with_report
         )
     raise InvalidArgumentError(f"Unknown command: {args.command}")
 
