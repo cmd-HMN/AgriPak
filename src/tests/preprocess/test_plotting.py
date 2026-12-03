@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.preprocess.modeling.workflow import run_preprocess_pipeline
-from src.preprocess.outputs.feature_charts import generate_preprocess_plots
+from src.preprocess.charts import generate_preprocess_plots
+from src.preprocess.pipeline import run_preprocess_pipeline
 
 
 def test_generate_preprocess_plots_4_artifacts(

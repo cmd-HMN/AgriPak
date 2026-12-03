@@ -28,3 +28,6 @@ dev = [
     "scipy>=1.18.1",
     "seaborn>=0.13.2",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

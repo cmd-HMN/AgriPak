@@ -16,7 +16,7 @@ from src.common.cli import (
     run_cli_app,
     run_with_progress,
 )
-from src.common.core.errors import EXIT_SUCCESS, InvalidArgumentError
+from src.common.errors import EXIT_SUCCESS, InvalidArgumentError
 
 _SPEC = CLISpec(
     prog="python -m src.data",
@@ -27,23 +27,19 @@ _SPEC = CLISpec(
 )
 
 _SUBCOMMANDS = ("run", "audit", "clean", "analyze", "plot", "report", "help")
-_DEFAULT_REPORT = Path("src/data/README.md")
-_DEFAULT_FRAGMENT = Path("src/assets/fragments/data.md")
-_DEFAULT_PREPROCESS_FRAGMENT = Path("src/assets/fragments/preprocess.md")
 
 
 def _configure_extra(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("command", nargs="?", default="run", choices=_SUBCOMMANDS)
+    parser.add_argument("--assets", type=Path, default=Path("src/assets"))
+    parser.add_argument("--report", type=Path, default=Path("src/data/README.md"))
     parser.add_argument(
-        "command",
-        nargs="?",
-        default="run",
-        choices=_SUBCOMMANDS,
+        "--fragment", type=Path, default=Path("src/assets/fragments/data.md")
     )
-    parser.add_argument("--assets", type=Path, default=Path("src/data/assets"))
-    parser.add_argument("--report", type=Path, default=_DEFAULT_REPORT)
-    parser.add_argument("--fragment", type=Path, default=_DEFAULT_FRAGMENT)
     parser.add_argument(
-        "--preprocess-fragment", type=Path, default=_DEFAULT_PREPROCESS_FRAGMENT
+        "--preprocess-fragment",
+        type=Path,
+        default=Path("src/assets/fragments/preprocess.md"),
     )
     parser.add_argument("--min-n", type=int, default=None)
     parser.add_argument("--n-splits", type=int, default=5)
@@ -60,15 +56,13 @@ def _cmd_audit(
     state: dict[str, Any] = {}
 
     def _run(tick: Any) -> None:
-        tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset
+        from src.common.io import load_dataset
         from src.data.analysis import audit_data_quality
 
         tick("Loading dataset", 20.0)
         raw_df = load_dataset(args.input)
         tick("Auditing quality", 35.0)
-        state["rows"] = len(raw_df)
-        state["cols"] = len(raw_df.columns)
+        state["rows"], state["cols"] = len(raw_df), len(raw_df.columns)
         state["qa"] = audit_data_quality(raw_df)
 
     run_with_progress(console, 100.0, "Auditing Data", _run)
@@ -93,8 +87,7 @@ def _cmd_clean(
     state: dict[str, Any] = {}
 
     def _run(tick: Any) -> None:
-        tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset, save_dataframe
+        from src.common.io import load_dataset, save_dataframe
         from src.data.cleaning import clean_dataset
 
         tick("Loading dataset", 15.0)
@@ -120,164 +113,90 @@ def _cmd_clean(
     return EXIT_SUCCESS
 
 
-def _run_pipeline_stages(
+def _run_stages(
     args: argparse.Namespace,
-    tick: Any,
+    console: Console,
+    logger: logging.Logger,
+    title: str,
     *,
     save_csv: bool = False,
     make_plots: bool = False,
     make_report: bool = False,
-) -> dict[str, Any]:
-    tick("Loading modules", 0.0)
-    from src.common.core.io import load_dataset, save_dataframe
-    from src.data.analysis import run_full_analysis
-    from src.data.cleaning import clean_dataset
-    from src.data.plotting import generate_all_plots
-    from src.data.report import generate_report
+) -> int:
+    state: dict[str, Any] = {}
 
-    tick("Loading dataset", 5.0)
-    raw_df = load_dataset(args.input)
-    tick("Cleaning dataset", 10.0)
-    clean_res = clean_dataset(raw_df, on_step=lambda s: tick(s, 3.0))
-    if save_csv:
-        tick("Saving cleaned CSV", 5.0)
-        save_dataframe(
-            clean_res.data, _resolve_csv_output(args.output), source_input=args.input
-        )
-    tick("Running analysis", 10.0)
-    bundle = run_full_analysis(
-        clean_res.data,
-        clean_res.schema,
-        raw_text_df=raw_df,
-        min_n=args.min_n,
-        n_splits=args.n_splits,
-        leak_threshold=args.leak_threshold,
-    )
-    plots: list[Any] = []
-    out_report: Path | None = None
-    if make_plots or make_report:
-        tick("Generating plots", 20.0)
-        plots = generate_all_plots(
+    def _run(tick: Any) -> None:
+        from src.common.io import load_dataset, save_dataframe
+        from src.data.analysis import run_full_analysis
+        from src.data.cleaning import clean_dataset
+        from src.data.plots_interactions import generate_all_plots
+        from src.data.report import generate_report
+
+        tick("Loading dataset", 5.0)
+        raw_df = load_dataset(args.input)
+        tick("Cleaning dataset", 10.0)
+        clean_res = clean_dataset(raw_df, on_step=lambda s: tick(s, 3.0))
+        if save_csv:
+            tick("Saving cleaned CSV", 5.0)
+            save_dataframe(
+                clean_res.data,
+                _resolve_csv_output(args.output),
+                source_input=args.input,
+            )
+        tick("Running analysis", 10.0)
+        bundle = run_full_analysis(
             clean_res.data,
-            bundle,
-            args.assets,
-            on_plot=lambda name: tick(f"Plot {name}", 3.0),
+            clean_res.schema,
+            raw_text_df=raw_df,
+            min_n=args.min_n,
+            n_splits=args.n_splits,
+            leak_threshold=args.leak_threshold,
         )
-    if make_report:
-        tick("Writing report", 8.0)
-        out_report = generate_report(
-            raw_df,
-            clean_res,
-            bundle,
-            plots,
-            args.input,
-            report_path=args.report,
-            fragment_path=args.fragment,
-            preprocess_fragment_path=args.preprocess_fragment,
+        plots: list[Any] = []
+        out_report: Path | None = None
+        if make_plots or make_report:
+            tick("Generating plots", 20.0)
+            plots = generate_all_plots(
+                clean_res.data,
+                bundle,
+                args.assets,
+                on_plot=lambda name: tick(f"Plot {name}", 3.0),
+            )
+        if make_report:
+            tick("Writing report", 8.0)
+            out_report = generate_report(
+                raw_df,
+                clean_res,
+                bundle,
+                plots,
+                args.input,
+                report_path=args.report,
+                fragment_path=args.fragment,
+                preprocess_fragment_path=args.preprocess_fragment,
+            )
+        state.update(bundle=bundle, plots=plots, out_report=out_report)
+
+    run_with_progress(console, 100.0, title, _run)
+    bundle, plots, out = state["bundle"], state["plots"], state["out_report"]
+    generated = sum(1 for p in plots if p.generated)
+    rows: list[tuple[str, str]] = [("Rows", f"{bundle.row_count:,}")]
+    if not (make_plots or make_report):
+        rows.extend(
+            [
+                ("Columns", str(bundle.col_count)),
+                ("Leakage Flags", str(len(bundle.flagged_leakage_columns))),
+            ]
         )
-    return {"bundle": bundle, "plots": plots, "out_report": out_report}
-
-
-def _cmd_analyze(
-    args: argparse.Namespace, console: Console, logger: logging.Logger
-) -> int:
-    state: dict[str, Any] = {}
-    run_with_progress(
-        console,
-        100.0,
-        "Analyzing Data",
-        lambda tick: state.update(_run_pipeline_stages(args, tick)),
-    )
-    bundle = state["bundle"]
-    logger.info("Analysis complete: %d rows", bundle.row_count)
-    print_summary_table(
-        console,
-        "Data Analysis",
-        [
-            ("Rows", f"{bundle.row_count:,}"),
-            ("Columns", str(bundle.col_count)),
-            ("Leakage Flags", str(len(bundle.flagged_leakage_columns))),
-        ],
-    )
-    return EXIT_SUCCESS
-
-
-def _cmd_plot(
-    args: argparse.Namespace, console: Console, logger: logging.Logger
-) -> int:
-    state: dict[str, Any] = {}
-    run_with_progress(
-        console,
-        100.0,
-        "Generating Plots",
-        lambda tick: state.update(_run_pipeline_stages(args, tick, make_plots=True)),
-    )
-    plots = state["plots"]
-    generated = sum(1 for p in plots if p.generated)
-    logger.info("Generated %d/%d plots in %s", generated, len(plots), args.assets)
-    print_summary_table(
-        console,
-        "Data Plots",
-        [
-            ("Generated", f"{generated}/{len(plots)}"),
-            ("Assets Dir", str(args.assets)),
-        ],
-    )
-    return EXIT_SUCCESS
-
-
-def _cmd_report(
-    args: argparse.Namespace, console: Console, logger: logging.Logger
-) -> int:
-    state: dict[str, Any] = {}
-    run_with_progress(
-        console,
-        100.0,
-        "Data Report",
-        lambda tick: state.update(_run_pipeline_stages(args, tick, make_report=True)),
-    )
-    out = state["out_report"]
-    plots = state["plots"]
-    bundle = state["bundle"]
-    generated = sum(1 for p in plots if p.generated)
-    logger.info("Report written to %s", out)
-    print_summary_table(
-        console,
-        "Data Report",
-        [
-            ("Rows", f"{bundle.row_count:,}"),
-            ("Plots", f"{generated}/{len(plots)}"),
-            ("Report", str(out)),
-        ],
-    )
-    return EXIT_SUCCESS
-
-
-def _cmd_run(args: argparse.Namespace, console: Console, logger: logging.Logger) -> int:
-    out_csv = _resolve_csv_output(args.output)
-    state: dict[str, Any] = {}
-    run_with_progress(
-        console,
-        100.0,
-        "Data Pipeline",
-        lambda tick: state.update(
-            _run_pipeline_stages(args, tick, save_csv=True, make_report=True)
-        ),
-    )
-    bundle = state["bundle"]
-    plots = state["plots"]
-    generated = sum(1 for p in plots if p.generated)
-    logger.info("Pipeline complete: %s", state["out_report"])
-    print_summary_table(
-        console,
-        "Data Pipeline",
-        [
-            ("Rows", f"{bundle.row_count:,}"),
-            ("Plots", f"{generated}/{len(plots)}"),
-            ("Cleaned CSV", str(out_csv)),
-            ("Report", str(state["out_report"])),
-        ],
-    )
+    else:
+        rows.append(("Plots", f"{generated}/{len(plots)}"))
+    if make_plots and not make_report:
+        rows.append(("Assets Dir", str(args.assets)))
+    if save_csv:
+        rows.append(("Cleaned CSV", str(_resolve_csv_output(args.output))))
+    if out is not None:
+        rows.append(("Report", str(out)))
+    logger.info("%s complete: %d rows", title, bundle.row_count)
+    print_summary_table(console, title, rows)
     return EXIT_SUCCESS
 
 
@@ -285,18 +204,28 @@ def _execute(args: argparse.Namespace, console: Console, logger: logging.Logger)
     if args.command == "help":
         print_cli_help(build_cli_parser(_SPEC, _configure_extra), console)
         return EXIT_SUCCESS
-    handlers: dict[str, Any] = {
-        "run": _cmd_run,
-        "audit": _cmd_audit,
-        "clean": _cmd_clean,
-        "analyze": _cmd_analyze,
-        "plot": _cmd_plot,
-        "report": _cmd_report,
+    if args.command == "audit":
+        return _cmd_audit(args, console, logger)
+    if args.command == "clean":
+        return _cmd_clean(args, console, logger)
+    stage_cfg = {
+        "analyze": ("Data Analysis", False, False, False),
+        "plot": ("Data Plots", False, True, False),
+        "report": ("Data Report", False, False, True),
+        "run": ("Data Pipeline", True, False, True),
     }
-    fn = handlers.get(args.command)
-    if fn is None:
-        raise InvalidArgumentError(f"Unknown command: {args.command}")
-    return int(fn(args, console, logger))
+    if args.command in stage_cfg:
+        title, save_csv, make_plots, make_report = stage_cfg[args.command]
+        return _run_stages(
+            args,
+            console,
+            logger,
+            title,
+            save_csv=save_csv,
+            make_plots=make_plots,
+            make_report=make_report,
+        )
+    raise InvalidArgumentError(f"Unknown command: {args.command}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:

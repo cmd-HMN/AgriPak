@@ -73,7 +73,7 @@ Source input: `data/raw`
 | temperature_c | 50000.000 | 27.428 | 7.232 | 15.000 | 21.150 | 27.420 | 33.670 | 40.000 |
 | days_to_harvest | 50000.000 | 104.606 | 25.891 | 60.000 | 82.000 | 105.000 | 127.000 | 149.000 |
 
-![Target Distribution](assets/target_distribution.png)
+![Target Distribution](../assets/target_distribution.png)
 
 **What the output says:**
 - `fertilizer_used` has `49.9%` positive class and `50.1%` negative class across `50,000` rows.
@@ -111,7 +111,7 @@ Source input: `data/raw`
 
 ### 2.2 Numeric Distributions & Shape Metrics
 
-![Numeric Feature Distributions](assets/numeric_distributions.png)
+![Numeric Feature Distributions](../assets/numeric_distributions.png)
 
 | column | count | mean | std | median | iqr | min | max | skewness | kurtosis | outlier_count | outlier_pct |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -126,9 +126,9 @@ Source input: `data/raw`
 
 ### 2.3 Categorical & Binary Feature Distributions
 
-![Categorical Feature Counts](assets/categorical_counts.png)
+![Categorical Feature Counts](../assets/categorical_counts.png)
 
-![Binary Signal Prevalence](assets/binary_flag_counts.png)
+![Binary Signal Prevalence](../assets/binary_flag_counts.png)
 
 **What the output says:**
 - `region` has `4` levels; level shares range from `24.7%` to `25.2%` (largest: `South` at `25.2%`).
@@ -141,7 +141,7 @@ Source input: `data/raw`
 
 ### 2.4 Target Rate by Categorical & Binary Features
 
-![Target Rate by Category](assets/risk_rate_by_category.png)
+![Target Rate by Category](../assets/risk_rate_by_category.png)
 
 **What the output says:**
 - `region` target rate spans `49.1%` (`West`) to `51.1%` (`East`), spread `2.0` pp.
@@ -153,7 +153,7 @@ Source input: `data/raw`
 
 ### 2.5 Numeric Distributions by Target Class & Mann-Whitney U Tests
 
-![Numeric Features by Target](assets/numeric_by_target.png)
+![Numeric Features by Target](../assets/numeric_by_target.png)
 
 | feature | u_stat | p_value | p_adj_fdr | median_neg | median_pos | rank_biserial |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -172,9 +172,9 @@ Source input: `data/raw`
 
 ### 2.6 Spearman Correlation & Decile Target Curves
 
-![Spearman Correlation Matrix](assets/spearman_correlation.png)
+![Spearman Correlation Matrix](../assets/spearman_correlation.png)
 
-![Quantile Target Rate Curves](assets/decile_risk_curves.png)
+![Quantile Target Rate Curves](../assets/decile_risk_curves.png)
 
 | feature | spearman_r | abs_spearman_r |
 | --- | --- | --- |
@@ -192,9 +192,9 @@ Source input: `data/raw`
 
 ### 2.7 Pairwise Interactions & Condition Combinations
 
-![Pairwise Driver Risk Heatmap](assets/pairwise_risk_heatmaps.png)
+![Pairwise Driver Risk Heatmap](../assets/pairwise_risk_heatmaps.png)
 
-![Top Risky & Protective Combinations](assets/top_combinations.png)
+![Top Risky & Protective Combinations](../assets/top_combinations.png)
 
 Evaluated `2,326` multi-feature combinations with `n >= 500`.
 
@@ -248,9 +248,9 @@ Evaluated `2,326` multi-feature combinations with `n >= 500`.
 
 ### 2.8 Continuous x Binary Interactions & Subgroup Stability
 
-![Continuous x Binary Interactions](assets/continuous_binary_interactions.png)
+![Continuous x Binary Interactions](../assets/continuous_binary_interactions.png)
 
-![Subgroup Risk Surfaces](assets/subgroup_risk_surfaces.png)
+![Subgroup Risk Surfaces](../assets/subgroup_risk_surfaces.png)
 
 **What the output says:**
 - Primary continuous driver `low_yield_risk` paired with secondary driver `temperature_c` across subgroup `soil_type`.
@@ -258,9 +258,9 @@ Evaluated `2,326` multi-feature combinations with `n >= 500`.
 
 ### 2.9 Kruskal-Wallis Group Tests & Cramer's V Associations
 
-![Top Kruskal-Wallis Group Differences](assets/kruskal_wallis_boxplots.png)
+![Top Kruskal-Wallis Group Differences](../assets/kruskal_wallis_boxplots.png)
 
-![Cramers V Associations](assets/cramers_v_associations.png)
+![Cramers V Associations](../assets/cramers_v_associations.png)
 
 | numeric_col | categorical_col | h_stat | p_value | p_adj_fdr | epsilon_sq | n_groups | n_total |
 | --- | --- | --- | --- | --- | --- | --- | --- |

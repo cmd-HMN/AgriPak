@@ -72,10 +72,10 @@ pip install pandas numpy scipy scikit-learn matplotlib seaborn rich pytest
 Run the full pipeline in order — clean and audit data, generate reproducible 80/20 stratified splits, evaluate the Logistic Regression baseline, and assemble the combined report:
 
 ```bash
-uv run python -m src.data run --input data/raw --output src/data --assets src/data/assets
+uv run python -m src.data run --input data/raw --output src/data --assets src/assets
 uv run python -m src.preprocess split --input data/clean/crop_data_features.csv --output data/splits --target low_yield_risk --seed 42 --test-size 0.2
 uv run python -m src.model baseline --input data/splits --target low_yield_risk
-uv run python -m src.preprocess report --input data/raw --output src/preprocess --assets src/preprocess/assets
+uv run python -m src.preprocess report --input data/raw --output src/preprocess --assets src/assets
 uv run python -m src.common.report --data-fragment src/assets/fragments/data.md --preprocess-fragment src/assets/fragments/preprocess.md --output src/data/README.md
 ```
 
@@ -112,7 +112,15 @@ Reproducible split (`40,000` train / `10,000` test, both `35.0%` positive `low_y
 
 ## CLI Reference
 
-Run `python -m <package> --help` for full option details.
+Run `uv run agripak --help` or `uv run agripak <module> help` (`data`, `preprocess`, `model`, `report`). `python -m src.<module>` remains supported.
+
+```bash
+uv run agripak data run --input data/raw --output src/data --assets src/assets
+uv run agripak preprocess split --input data/clean/crop_data_features.csv --output data/splits --target low_yield_risk
+uv run agripak model baseline --input data/splits --target low_yield_risk
+uv run agripak model run --input data/splits --target low_yield_risk
+uv run agripak report
+```
 
 ### `src.data`
 
@@ -122,7 +130,7 @@ Run `python -m <package> --help` for full option details.
 | `audit` | Infer dynamic schema and run data quality and text-hygiene audit |
 | `clean` | Run 5-step cleaning pipeline and export `cleaned_data.csv` |
 | `analyze` | Run statistical EDA and leakage check |
-| `plot` | Generate 14 EDA PNG charts into `--assets` (`src/data/assets`) |
+| `plot` | Generate 14 EDA PNG charts into `--assets` (`src/assets`) |
 | `report` | Generate charts, `src/assets/fragments/data.md`, and assemble `src/data/README.md` |
 | `help` | Print Rich CLI help panel |
 
@@ -137,7 +145,7 @@ Run `python -m <package> --help` for full option details.
 | `select` | Filter signal vs noise features via Spearman and Cramér's V |
 | `split` | Create reproducible stratified 80/20 `train.csv` and `test.csv` in `data/splits` |
 | `evaluate` | Run 5-fold Stratified K-Fold CV ROC-AUC benchmarks and ablation |
-| `plot` | Generate 4 preprocessing PNG charts into `--assets` (`src/preprocess/assets`) |
+| `plot` | Generate 4 preprocessing PNG charts into `--assets` (`src/assets`) |
 | `report` | Generate charts, `src/preprocess/README.md`, fragment, and assemble combined report |
 | `help` | Print Rich CLI help panel |
 

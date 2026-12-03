@@ -1,12 +1,10 @@
 import pandas as pd
 
-from src.common.core.validation import UNIDENTIFIED
-from src.common.dataset.columns import (
-    apply_to_columns,
-    get_drivers,
+from src.common.schema import (
     infer_schema,
     resolve_drivers,
 )
+from src.common.validation import UNIDENTIFIED
 
 
 def test_infer_schema_on_clean_df(clean_df: pd.DataFrame) -> None:
@@ -20,8 +18,7 @@ def test_resolve_drivers_identifies_target_and_subgroup(clean_df: pd.DataFrame) 
     schema = resolve_drivers(clean_df, infer_schema(clean_df))
     assert schema.target_column != UNIDENTIFIED
     assert schema.primary_subgroup != UNIDENTIFIED
-    drivers = get_drivers(schema, clean_df)
-    assert len(drivers) >= 1
+    assert schema.primary_driver != UNIDENTIFIED
 
 
 def test_infer_schema_unidentified_fallbacks(unidentified_df: pd.DataFrame) -> None:
@@ -29,11 +26,3 @@ def test_infer_schema_unidentified_fallbacks(unidentified_df: pd.DataFrame) -> N
     schema = resolve_drivers(no_cat, infer_schema(no_cat))
     assert schema.primary_subgroup == UNIDENTIFIED
     assert schema.target_column in {"alpha", "gamma"}
-
-
-def test_apply_to_columns(clean_df: pd.DataFrame) -> None:
-    result = apply_to_columns(
-        clean_df, ["crop", "province"], lambda s: s.astype(str).str.upper()
-    )
-    assert result["crop"].iloc[0] == "WHEAT"
-    assert clean_df["crop"].iloc[0] == "Wheat"

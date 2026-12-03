@@ -1,0 +1,91 @@
+import math
+from pathlib import Path
+from typing import Any, cast
+
+import numpy as np
+import pandas as pd
+
+from src.common.errors import EmptyDataError, ReportWriteError
+
+UNIDENTIFIED = "Unidentified"
+
+DEFAULT_MISSING_TOKENS: frozenset[str] = frozenset(
+    {"", "na", "n/a", "null", "none", "nan", "?", "-"}
+)
+
+DEFAULT_BINARY_MAP: dict[str, int] = {
+    "1": 1,
+    "0": 0,
+    "1.0": 1,
+    "0.0": 0,
+    "yes": 1,
+    "no": 0,
+    "true": 1,
+    "false": 0,
+    "y": 1,
+    "n": 0,
+}
+
+
+def as_series(df: pd.DataFrame, col: str) -> pd.Series:
+    return cast(pd.Series, df[col])
+
+
+def to_numeric_series(series: pd.Series) -> pd.Series:
+    return cast(pd.Series, pd.to_numeric(series, errors="coerce"))
+
+
+def to_float(value: Any, default: float = 0.0) -> float:
+    if is_missing_scalar(value):
+        return default
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def is_missing_scalar(value: object) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, (float, np.floating)):
+        return bool(math.isnan(float(value)))
+    try:
+        result = pd.isna(value)
+    except (TypeError, ValueError):
+        return False
+    return bool(result) if isinstance(result, (bool, np.bool_)) else False
+
+
+def is_identified(name: str | None, df: pd.DataFrame | None = None) -> bool:
+    if name is None:
+        return False
+    cleaned = str(name).strip()
+    if not cleaned or cleaned == UNIDENTIFIED:
+        return False
+    return cleaned in df.columns if df is not None else True
+
+
+def require_non_empty(df: pd.DataFrame, context: str = "dataset") -> pd.DataFrame:
+    if df.empty or len(df.columns) == 0:
+        raise EmptyDataError(f"{context} is empty.")
+    return df
+
+
+def ensure_not_overwriting_input(
+    output_path: Path,
+    input_path: Path | None,
+) -> None:
+    if input_path is None:
+        return
+    resolved_out = Path(output_path).resolve()
+    resolved_in = Path(input_path).resolve()
+    if resolved_in.is_file() and resolved_out == resolved_in:
+        raise ReportWriteError(f"Refusing to overwrite input file '{resolved_in}'.")
+    if resolved_in.is_dir():
+        has_files = any(p.is_file() for p in resolved_in.iterdir())
+        if has_files and (
+            resolved_out == resolved_in or resolved_in in resolved_out.parents
+        ):
+            raise ReportWriteError(
+                f"Refusing to write inside raw input directory '{resolved_in}'."
+            )

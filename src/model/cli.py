@@ -18,7 +18,7 @@ from src.common.cli import (
     run_cli_app,
     run_with_progress,
 )
-from src.common.core.errors import EXIT_SUCCESS, InvalidArgumentError
+from src.common.errors import EXIT_SUCCESS, InvalidArgumentError
 
 _SPEC = CLISpec(
     prog="python -m src.model",
@@ -56,7 +56,7 @@ def _cmd_baseline(
 
     def _run(tick: Any) -> None:
         tick("Loading modules", 0.0)
-        from src.model.baseline.logistic import (
+        from src.model.baseline import (
             load_split_folder,
             train_evaluate_logistic,
         )
@@ -73,7 +73,7 @@ def _cmd_baseline(
         state["metrics"] = metrics
         if args.output is not None:
             tick("Saving metrics JSON", 15.0)
-            from src.common.core.io import write_text_file
+            from src.common.io import write_text_file
 
             out_path = (
                 Path(args.output)
@@ -123,7 +123,7 @@ def _cmd_comparison_workflow(
 
     def _run(tick: Any) -> None:
         tick("Loading comparison modules", 0.0)
-        from src.model.comparison.evaluate import (
+        from src.model.comparison import (
             run_comparison_from_dir,
             save_comparison_results,
         )
@@ -142,7 +142,7 @@ def _cmd_comparison_workflow(
         state["md_path"] = md_path
         plots: list[Any] = []
         if with_plots or with_report:
-            from src.model.outputs.charts import generate_model_plots
+            from src.model.charts import generate_model_plots
 
             plots = generate_model_plots(
                 bundle,
@@ -152,7 +152,7 @@ def _cmd_comparison_workflow(
             state["plots"] = plots
         if with_report:
             tick("Assembling src/model/README.md", 10.0)
-            from src.model.outputs.reporting import generate_model_reports
+            from src.model.report import generate_model_reports
 
             readme_path, fragment_path = generate_model_reports(
                 bundle, plots, output_dir=output_dir, assets_dir=assets_dir

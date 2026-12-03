@@ -1,4 +1,4 @@
-from src.common.core.errors import AnalysisError, PipelineError
+from src.common.errors import AnalysisError, PipelineError
 
 
 def test_analysis_error_exit_code() -> None:

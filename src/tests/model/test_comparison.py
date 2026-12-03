@@ -10,20 +10,18 @@ import pytest
 from sklearn.linear_model import LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
 
-from src.common.core.errors import InvalidArgumentError, TransformError
-from src.model.comparison.evaluate import (
-    format_comparison_markdown,
-    run_model_comparison,
-    save_comparison_results,
-)
-from src.model.comparison.registry import (
+from src.common.errors import InvalidArgumentError, TransformError
+from src.model.charts import generate_model_plots
+from src.model.comparison import (
     ModelSpec,
     build_model_pipelines,
     build_preprocessor,
     default_model_specs,
+    format_comparison_markdown,
+    run_model_comparison,
+    save_comparison_results,
 )
-from src.model.outputs.charts import generate_model_plots
-from src.model.outputs.reporting import generate_model_reports
+from src.model.report import generate_model_reports
 
 
 def _make_splits() -> tuple[pd.DataFrame, pd.DataFrame]:

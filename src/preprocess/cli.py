@@ -13,10 +13,10 @@ from src.common.cli import (
     run_cli_app,
     run_with_progress,
 )
-from src.common.core.errors import EXIT_SUCCESS, InvalidArgumentError
+from src.common.errors import EXIT_SUCCESS, InvalidArgumentError
 
 _DEFAULT_OUT = Path("src/preprocess")
-_DEFAULT_ASSETS = Path("src/preprocess/assets")
+_DEFAULT_ASSETS = Path("src/assets")
 _DEFAULT_COMBINED_REPORT = Path("src/data/README.md")
 _CLI_SPEC = CLISpec(
     prog="python -m src.preprocess",
@@ -76,11 +76,11 @@ def _run_and_report(
 
     def _run(tick: Any) -> None:
         tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset
-        from src.common.report.assembler import relative_asset_prefix
-        from src.preprocess.modeling.workflow import run_preprocess_pipeline
-        from src.preprocess.outputs.feature_charts import generate_preprocess_plots
-        from src.preprocess.outputs.reporting import generate_preprocess_reports
+        from src.common.io import load_dataset
+        from src.common.report import relative_asset_prefix
+        from src.preprocess.charts import generate_preprocess_plots
+        from src.preprocess.pipeline import run_preprocess_pipeline
+        from src.preprocess.report import generate_preprocess_reports
 
         tick("Loading dataset", 10.0)
         df = load_dataset(Path(args.input))
@@ -126,8 +126,8 @@ def _cmd_transform(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules")
-        from src.common.core.io import load_dataset, save_dataframe
-        from src.preprocess.transforms.transformers import engineer_features
+        from src.common.io import load_dataset, save_dataframe
+        from src.preprocess.features import engineer_features
 
         tick("Engineering features")
         df = load_dataset(in_path)
@@ -151,9 +151,9 @@ def _cmd_encode(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules")
-        from src.common.core.io import load_dataset
-        from src.common.dataset.columns import infer_schema
-        from src.preprocess.transforms.encoders import encode_categorical_columns
+        from src.common.io import load_dataset
+        from src.common.schema import infer_schema
+        from src.preprocess.pipeline import encode_categorical_columns
 
         tick("Encoding categoricals")
         df = load_dataset(Path(args.input))
@@ -181,9 +181,9 @@ def _cmd_scale(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules")
-        from src.common.core.io import load_dataset
-        from src.common.dataset.columns import infer_schema
-        from src.preprocess.transforms.scalers import scale_numeric_columns
+        from src.common.io import load_dataset
+        from src.common.schema import infer_schema
+        from src.preprocess.pipeline import scale_numeric_columns
 
         tick("Scaling numerics")
         df = load_dataset(Path(args.input))
@@ -211,10 +211,9 @@ def _cmd_select(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules")
-        from src.common.core.io import load_dataset
-        from src.common.dataset.columns import infer_schema
-        from src.preprocess.transforms.selection import select_features
-        from src.preprocess.transforms.transformers import engineer_features
+        from src.common.io import load_dataset
+        from src.common.schema import infer_schema
+        from src.preprocess.features import engineer_features, select_features
 
         tick("Selecting features")
         df = load_dataset(Path(args.input))
@@ -239,11 +238,10 @@ def _cmd_evaluate(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules")
-        from src.common.core.io import load_dataset
-        from src.common.dataset.columns import infer_schema
-        from src.preprocess.modeling.evaluation import evaluate_feature_sets
-        from src.preprocess.transforms.selection import select_features
-        from src.preprocess.transforms.transformers import engineer_features
+        from src.common.io import load_dataset
+        from src.common.schema import infer_schema
+        from src.preprocess.features import engineer_features, select_features
+        from src.preprocess.pipeline import evaluate_feature_sets
 
         tick("Running CV evaluation")
         df = load_dataset(Path(args.input))
@@ -270,9 +268,9 @@ def _cmd_plot(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules")
-        from src.common.core.io import load_dataset
-        from src.preprocess.modeling.workflow import run_preprocess_pipeline
-        from src.preprocess.outputs.feature_charts import generate_preprocess_plots
+        from src.common.io import load_dataset
+        from src.preprocess.charts import generate_preprocess_plots
+        from src.preprocess.pipeline import run_preprocess_pipeline
 
         tick("Loading dataset")
         df = load_dataset(Path(args.input))
@@ -314,8 +312,8 @@ def _cmd_split(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset
-        from src.preprocess.modeling.splitting import (
+        from src.common.io import load_dataset
+        from src.preprocess.splitting import (
             save_train_test_split,
             split_train_test,
         )

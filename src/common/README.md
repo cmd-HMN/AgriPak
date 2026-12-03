@@ -20,7 +20,7 @@
 
 AgriPak Common provides the shared foundation used across `src.data` and `src.preprocess`:
 
-- Schema-agnostic column inference with `Unidentified` fallbacks, multi-format dataset IO (`.csv`, `.tsv`, `.json`, `.parquet`), boundary validation, and centralized typed errors.
+- Schema-agnostic column inference with `Unidentified` fallbacks, CSV dataset IO (`.csv`), boundary validation, and centralized typed errors.
 - Shared Rich/argparse CLI harness, headless matplotlib plotting helpers, Markdown table renderers, and combined report assembly.
 
 ---
@@ -29,9 +29,10 @@ AgriPak Common provides the shared foundation used across `src.data` and `src.pr
 
 ```python
 from pathlib import Path
-from src.common import infer_schema, load_dataset
+from src.common.io import load_dataset
+from src.common.schema import infer_schema
 
-df, source_path = load_dataset(Path("data/raw"))
+df = load_dataset(Path("data/raw"))
 schema = infer_schema(df)
 ```
 

@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.common.dataset.columns import infer_schema, resolve_drivers
+from src.common.schema import infer_schema, resolve_drivers
 from src.data.analysis import run_full_analysis
-from src.data.plotting import generate_all_plots
+from src.data.plots_interactions import generate_all_plots
 
 
 def test_generate_all_plots_produces_14_artifacts(

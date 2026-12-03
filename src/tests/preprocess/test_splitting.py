@@ -5,8 +5,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src.common.core.errors import InvalidArgumentError, TransformError
-from src.preprocess.modeling.splitting import save_train_test_split, split_train_test
+from src.common.errors import InvalidArgumentError, TransformError
+from src.preprocess.splitting import save_train_test_split, split_train_test
 
 
 def test_split_train_test_stratified_and_reproducible(prep_df: pd.DataFrame) -> None:

@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.preprocess.modeling.workflow import run_preprocess_pipeline
-from src.preprocess.outputs.feature_charts import generate_preprocess_plots
-from src.preprocess.outputs.reporting import generate_preprocess_reports
+from src.preprocess.charts import generate_preprocess_plots
+from src.preprocess.pipeline import run_preprocess_pipeline
+from src.preprocess.report import generate_preprocess_reports
 
 
 def test_preprocess_report_single_source_of_truth(
