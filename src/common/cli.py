@@ -7,7 +7,6 @@ from typing import Any, NoReturn
 
 from rich.console import Console
 from rich.logging import RichHandler
-from rich.panel import Panel
 from rich.progress import (
     BarColumn,
     Progress,
@@ -17,7 +16,6 @@ from rich.progress import (
     TimeElapsedColumn,
     TimeRemainingColumn,
 )
-from rich.table import Table
 
 from src.common.errors import (
     EXIT_SUCCESS,
@@ -115,16 +113,14 @@ def print_summary_table(
     title: str,
     rows: Sequence[tuple[str, str]],
 ) -> None:
-    table = Table(title=title, show_header=True, header_style="bold cyan")
-    table.add_column("Metric", style="bold")
-    table.add_column("Value")
+    console.print(f"\n{title}", style="bold cyan", markup=False)
+    width = max((len(metric) for metric, _ in rows), default=0)
     for metric, value in rows:
-        table.add_row(metric, value)
-    console.print(table)
+        console.print(f"  {metric:<{width}} : {value}", markup=False)
 
 
 def print_cli_help(parser: argparse.ArgumentParser, console: Console) -> None:
-    console.print(Panel(parser.format_help(), title=parser.prog, border_style="cyan"))
+    console.print(parser.format_help(), markup=False)
 
 
 def run_with_progress(

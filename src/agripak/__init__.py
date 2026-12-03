@@ -6,7 +6,6 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from rich.console import Console
-from rich.panel import Panel
 
 _MODULES: dict[str, str] = {
     "data": "src.data.cli",
@@ -44,9 +43,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     _ensure_repo_root_on_path()
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in {"-h", "--help", "help"}:
-        Console(markup=False).print(
-            Panel(_HELP_TEXT, title="agripak", border_style="cyan")
-        )
+        Console(markup=False).print(_HELP_TEXT)
         return 0
     module_key, rest = args[0], args[1:]
     target = _MODULES.get(module_key)
