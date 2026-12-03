@@ -94,12 +94,11 @@ def _compact_int_dtype(series: pd.Series) -> str:
 
 
 def _normalize_text_columns(
-    df: pd.DataFrame,
+    result: pd.DataFrame,
     schema: DatasetSchema,
     audit: CleaningAudit,
     missing_tokens: frozenset[str],
 ) -> pd.DataFrame:
-    result = df.copy()
     cols = list(
         schema.categorical + schema.text_columns + schema.unidentified_columns
     ) + [
@@ -111,18 +110,15 @@ def _normalize_text_columns(
     for col in cols:
         if col not in result.columns:
             continue
-        orig = as_series(result, col).astype("object")
-        norm = orig.map(
-            lambda v: (
-                np.nan
-                if (lbl := normalize_label(v, missing_tokens)) == UNIDENTIFIED
-                else lbl
-            )
+        orig = as_series(result, col)
+        orig_na = orig.isna()
+        text = orig.astype("string").str.strip().str.replace(r"\s+", " ", regex=True)
+        is_miss = (
+            orig_na | text.isna() | (text == "") | text.str.lower().isin(missing_tokens)
         )
+        norm = text.astype("object").mask(is_miss, np.nan)
         affected = to_int(
-            (
-                ~((orig.isna() & norm.isna()) | (orig.astype(str) == norm.astype(str)))
-            ).sum()
+            (~((orig_na & norm.isna()) | (orig.astype(str) == norm.astype(str)))).sum()
         )
         result[col] = norm
         if affected > 0:
@@ -136,13 +132,12 @@ def _normalize_text_columns(
 
 
 def _coerce_column_types(
-    df: pd.DataFrame,
+    result: pd.DataFrame,
     schema: DatasetSchema,
     audit: CleaningAudit,
     binary_map: Mapping[str, int],
     missing_tokens: frozenset[str],
 ) -> pd.DataFrame:
-    result = df.copy()
     for cols, converter, issue_tpl, action in (
         (
             schema.numeric_columns,
@@ -162,9 +157,7 @@ def _coerce_column_types(
                 continue
             series = as_series(result, col)
             coerced = converter(series)
-            newly_na = max(
-                0, to_int(coerced.isna().sum()) - to_int(series.isna().sum())
-            )
+            newly_na = max(0, to_int(coerced.isna().sum()) - to_int(series.isna().sum()))
             result[col] = coerced
             if newly_na > 0:
                 audit.add("coerce_types", issue_tpl.format(col), action, newly_na)
@@ -180,9 +173,7 @@ def _coerce_column_types(
         else:
             tokens = series.astype(str).str.strip().str.lower()
             coerced = (
-                tokens.where(
-                    ~series.isna() & ~tokens.isin(missing_tokens), other=np.nan
-                )
+                tokens.where(~series.isna() & ~tokens.isin(missing_tokens), other=np.nan)
                 .map(binary_map)
                 .astype("float64")
             )
@@ -199,18 +190,15 @@ def _coerce_column_types(
 
 
 def _validate_numeric_ranges(
-    df: pd.DataFrame, schema: DatasetSchema, audit: CleaningAudit
+    result: pd.DataFrame, schema: DatasetSchema, audit: CleaningAudit
 ) -> pd.DataFrame:
-    result = df.copy()
     for col in schema.numeric_columns:
         if col not in result.columns or not pd.api.types.is_numeric_dtype(
             as_series(result, col).dtype
         ):
             continue
         series = as_series(result, col)
-        inf_count = to_int(
-            np.isinf(series.to_numpy(dtype=float, na_value=np.nan)).sum()
-        )
+        inf_count = to_int(np.isinf(series.to_numpy(dtype=float, na_value=np.nan)).sum())
         if inf_count > 0:
             result[col] = series.replace([np.inf, -np.inf], np.nan)
             audit.add(
@@ -238,48 +226,38 @@ def _impute_column_group(
         if n_miss <= 0:
             continue
         if kind == "text":
-            if not pd.api.types.is_string_dtype(
-                series.dtype
-            ) and not pd.api.types.is_object_dtype(series.dtype):
+            if not (pd.api.types.is_string_dtype(series.dtype) or pd.api.types.is_object_dtype(series.dtype)):
                 series = series.astype("object")
             result[col] = series.fillna(fallback_label)
-            audit.add(
-                "handle_missing",
+            issue, action = (
                 f"Missing categorical or text values in '{col}'",
                 f"Filled missing values with '{fallback_label}'",
-                n_miss,
             )
         elif kind == "numeric":
             non_null = series.dropna()
             fill_val = to_float(non_null.median()) if not non_null.empty else 0.0
             result[col] = series.fillna(fill_val)
-            audit.add(
-                "handle_missing",
+            issue, action = (
                 f"Missing numeric values in '{col}'",
                 f"Imputed missing values with median ({fill_val:.4g})",
-                n_miss,
             )
         else:
             non_null = series.dropna()
-            fill_bin = (
-                round(to_float(non_null.mode().iloc[0])) if not non_null.empty else 0
-            )
+            fill_bin = round(to_float(non_null.mode().iloc[0])) if not non_null.empty else 0
             result[col] = series.fillna(fill_bin)
-            audit.add(
-                "handle_missing",
+            issue, action = (
                 f"Missing binary flag values in '{col}'",
                 f"Imputed missing values with mode ({fill_bin})",
-                n_miss,
             )
+        audit.add("handle_missing", issue, action, n_miss)
 
 
 def _handle_missing_and_duplicates(
-    df: pd.DataFrame,
+    result: pd.DataFrame,
     schema: DatasetSchema,
     audit: CleaningAudit,
     fallback_label: str,
 ) -> pd.DataFrame:
-    result = df.copy()
     if is_identified(schema.target_column, result):
         missing_target = as_series(result, schema.target_column).isna()
         if (dropped := to_int(missing_target.sum())) > 0:
@@ -294,48 +272,24 @@ def _handle_missing_and_duplicates(
             raise EmptyDataError(
                 f"No rows remain after dropping missing target '{schema.target_column}'"
             )
-    _impute_column_group(
-        result,
-        schema.categorical + schema.text_columns + schema.unidentified_columns,
-        schema.target_column,
-        audit,
-        "text",
-        fallback_label,
-    )
-    _impute_column_group(
-        result,
-        schema.numeric_columns,
-        schema.target_column,
-        audit,
-        "numeric",
-        fallback_label,
-    )
-    _impute_column_group(
-        result,
-        schema.binary_flags,
-        schema.target_column,
-        audit,
-        "binary",
-        fallback_label,
-    )
+    for cols, kind in (
+        (schema.categorical + schema.text_columns + schema.unidentified_columns, "text"),
+        (schema.numeric_columns, "numeric"),
+        (schema.binary_flags, "binary"),
+    ):
+        _impute_column_group(result, cols, schema.target_column, audit, kind, fallback_label)
     before_dedup = len(result)
     result = result.drop_duplicates().copy()
     if (dedup_dropped := before_dedup - len(result)) > 0:
-        audit.add(
-            "deduplicate",
-            "Exact duplicate rows detected",
-            "Dropped duplicate rows",
-            dedup_dropped,
-        )
+        audit.add("deduplicate", "Exact duplicate rows detected", "Dropped duplicate rows", dedup_dropped)
     if result.empty:
         raise EmptyDataError("No rows remain after deduplication")
     return result
 
 
 def _finalize_dtypes(
-    df: pd.DataFrame, schema: DatasetSchema, audit: CleaningAudit
+    result: pd.DataFrame, schema: DatasetSchema, audit: CleaningAudit
 ) -> pd.DataFrame:
-    result = df.copy()
     cast_count = 0
     for col in schema.categorical:
         if col in result.columns:
@@ -348,9 +302,7 @@ def _finalize_dtypes(
     for col in schema.numeric_discrete:
         if col in result.columns:
             num = to_numeric_series(as_series(result, col)).round()
-            result[col] = num.astype(
-                "Int64" if bool(num.isna().any()) else _compact_int_dtype(num)
-            )
+            result[col] = num.astype("Int64" if bool(num.isna().any()) else _compact_int_dtype(num))
             cast_count += 1
     for col in schema.binary_flags:
         if col in result.columns:
@@ -385,11 +337,15 @@ def clean_dataset(
 
     rows_before, memory_mb_before = len(df), _memory_usage_mb(df)
     initial = infer_schema(
-        df, target_column=target_column, missing_tokens=missing_tokens
+        df,
+        target_column=target_column,
+        missing_tokens=missing_tokens,
+        resolve_driver_ranks=False,
     )
     audit = CleaningAudit()
+    cleaned = df.copy()
     _tick("Normalizing text columns...")
-    cleaned = _normalize_text_columns(df, initial, audit, missing_tokens)
+    cleaned = _normalize_text_columns(cleaned, initial, audit, missing_tokens)
     _tick("Coercing column types...")
     cleaned = _coerce_column_types(cleaned, initial, audit, binary_map, missing_tokens)
     _tick("Validating numeric ranges...")

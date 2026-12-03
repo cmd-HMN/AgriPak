@@ -33,9 +33,7 @@ def _configure_extra(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("command", nargs="?", default="run", choices=_SUBCOMMANDS)
     parser.add_argument("--assets", type=Path, default=Path("src/assets"))
     parser.add_argument("--report", type=Path, default=Path("src/data/README.md"))
-    parser.add_argument(
-        "--fragment", type=Path, default=Path("src/assets/fragments/data.md")
-    )
+    parser.add_argument("--fragment", type=Path, default=Path("src/assets/fragments/data.md"))
     parser.add_argument(
         "--preprocess-fragment",
         type=Path,
@@ -50,9 +48,7 @@ def _resolve_csv_output(output: Path) -> Path:
     return output if output.suffix else output / "cleaned_data.csv"
 
 
-def _cmd_audit(
-    args: argparse.Namespace, console: Console, logger: logging.Logger
-) -> int:
+def _cmd_audit(args: argparse.Namespace, console: Console, logger: logging.Logger) -> int:
     state: dict[str, Any] = {}
 
     def _run(tick: Any) -> None:
@@ -62,8 +58,7 @@ def _cmd_audit(
         tick("Loading dataset", 20.0)
         raw_df = load_dataset(args.input)
         tick("Auditing quality", 35.0)
-        state["rows"], state["cols"] = len(raw_df), len(raw_df.columns)
-        state["qa"] = audit_data_quality(raw_df)
+        state.update(rows=len(raw_df), cols=len(raw_df.columns), qa=audit_data_quality(raw_df))
 
     run_with_progress(console, 100.0, "Auditing Data", _run)
     qa = state["qa"]
@@ -71,18 +66,12 @@ def _cmd_audit(
     print_summary_table(
         console,
         "Data Audit",
-        [
-            ("Rows", f"{state['rows']:,}"),
-            ("Columns", str(state["cols"])),
-            ("Duplicates", str(qa.duplicate_count)),
-        ],
+        [("Rows", f"{state['rows']:,}"), ("Columns", str(state["cols"])), ("Duplicates", str(qa.duplicate_count))],
     )
     return EXIT_SUCCESS
 
 
-def _cmd_clean(
-    args: argparse.Namespace, console: Console, logger: logging.Logger
-) -> int:
+def _cmd_clean(args: argparse.Namespace, console: Console, logger: logging.Logger) -> int:
     out_path = _resolve_csv_output(args.output)
     state: dict[str, Any] = {}
 
@@ -104,11 +93,7 @@ def _cmd_clean(
     print_summary_table(
         console,
         "Data Cleaning",
-        [
-            ("Rows Before", f"{res.rows_before:,}"),
-            ("Rows After", f"{res.rows_after:,}"),
-            ("Output", str(out_path)),
-        ],
+        [("Rows Before", f"{res.rows_before:,}"), ("Rows After", f"{res.rows_after:,}"), ("Output", str(out_path))],
     )
     return EXIT_SUCCESS
 
@@ -138,11 +123,7 @@ def _run_stages(
         clean_res = clean_dataset(raw_df, on_step=lambda s: tick(s, 3.0))
         if save_csv:
             tick("Saving cleaned CSV", 5.0)
-            save_dataframe(
-                clean_res.data,
-                _resolve_csv_output(args.output),
-                source_input=args.input,
-            )
+            save_dataframe(clean_res.data, _resolve_csv_output(args.output), source_input=args.input)
         tick("Running analysis", 10.0)
         bundle = run_full_analysis(
             clean_res.data,
@@ -157,10 +138,7 @@ def _run_stages(
         if make_plots or make_report:
             tick("Generating plots", 20.0)
             plots = generate_all_plots(
-                clean_res.data,
-                bundle,
-                args.assets,
-                on_plot=lambda name: tick(f"Plot {name}", 3.0),
+                clean_res.data, bundle, args.assets, on_plot=lambda name: tick(f"Plot {name}", 3.0)
             )
         if make_report:
             tick("Writing report", 8.0)
@@ -181,12 +159,7 @@ def _run_stages(
     generated = sum(1 for p in plots if p.generated)
     rows: list[tuple[str, str]] = [("Rows", f"{bundle.row_count:,}")]
     if not (make_plots or make_report):
-        rows.extend(
-            [
-                ("Columns", str(bundle.col_count)),
-                ("Leakage Flags", str(len(bundle.flagged_leakage_columns))),
-            ]
-        )
+        rows.extend([("Columns", str(bundle.col_count)), ("Leakage Flags", str(len(bundle.flagged_leakage_columns)))])
     else:
         rows.append(("Plots", f"{generated}/{len(plots)}"))
     if make_plots and not make_report:
@@ -217,22 +190,10 @@ def _execute(args: argparse.Namespace, console: Console, logger: logging.Logger)
     if args.command in stage_cfg:
         title, save_csv, make_plots, make_report = stage_cfg[args.command]
         return _run_stages(
-            args,
-            console,
-            logger,
-            title,
-            save_csv=save_csv,
-            make_plots=make_plots,
-            make_report=make_report,
+            args, console, logger, title, save_csv=save_csv, make_plots=make_plots, make_report=make_report
         )
     raise InvalidArgumentError(f"Unknown command: {args.command}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    return run_cli_app(
-        _SPEC,
-        argv,
-        _execute,
-        configure_extra=_configure_extra,
-        logger_name="agripak.data",
-    )
+    return run_cli_app(_SPEC, argv, _execute, configure_extra=_configure_extra, logger_name="agripak.data")
