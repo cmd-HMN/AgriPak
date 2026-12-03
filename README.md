@@ -112,7 +112,15 @@ Reproducible split (`40,000` train / `10,000` test, both `35.0%` positive `low_y
 
 ## CLI Reference
 
-Run `python -m <package> --help` for full option details.
+Run `uv run agripak --help` or `uv run agripak <module> help` (`data`, `preprocess`, `model`, `report`). `python -m src.<module>` remains supported.
+
+```bash
+uv run agripak data run --input data/raw --output src/data --assets src/assets
+uv run agripak preprocess split --input data/clean/crop_data_features.csv --output data/splits --target low_yield_risk
+uv run agripak model baseline --input data/splits --target low_yield_risk
+uv run agripak model run --input data/splits --target low_yield_risk
+uv run agripak report
+```
 
 ### `src.data`
 
