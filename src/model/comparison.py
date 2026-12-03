@@ -8,6 +8,8 @@ from typing import Any, cast
 
 import numpy as np
 import pandas as pd
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
@@ -17,27 +19,19 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
+from sklearn.svm import LinearSVC
+from sklearn.tree import DecisionTreeClassifier
 
 from src.common.errors import InvalidArgumentError, TransformError
 from src.common.io import ensure_directory, save_dataframe, write_text_file
-from src.common.validation import (
-    as_series,
-    require_non_empty,
-    to_float,
-    to_numeric_series,
-)
-from src.common.schema import (
-    DatasetSchema,
-    extract_binary_target,
-    infer_schema,
-    series_to_text,
-)
-from src.model.baseline.logistic import load_split_folder
-from src.model.comparison.registry import (
-    ModelSpec,
-    build_model_pipelines,
-    default_model_specs,
+from src.common.validation import to_float
+from src.model.baseline import (
+    PreparedSplits,
+    build_preprocessor,
+    load_split_folder,
+    prepare_splits,
 )
 
 DEFAULT_CV_TEST_GAP_THRESHOLD = 0.01
@@ -45,14 +39,11 @@ DEFAULT_OVERFIT_GAP_THRESHOLD = 0.03
 
 
 @dataclass(frozen=True)
-class PreparedSplits:
-    x_train: pd.DataFrame
-    y_train: pd.Series
-    x_test: pd.DataFrame
-    y_test: pd.Series
-    target_column: str
-    num_cols: tuple[str, ...]
-    cat_cols: tuple[str, ...]
+class ModelSpec:
+    name: str
+    family: str
+    scale_numeric: bool
+    estimator: Any
 
 
 @dataclass(frozen=True)
@@ -72,74 +63,64 @@ class ComparisonBundle:
     overfit_gap_threshold: float
 
 
-def _feature_lists(
-    df: pd.DataFrame,
-    schema: DatasetSchema,
-    target: str,
-) -> tuple[list[str], list[str]]:
-    num_cols = [
-        c
-        for c in list(schema.numeric_columns) + list(schema.binary_columns)
-        if c in df.columns and c != target
-    ]
-    cat_cols = [c for c in list(schema.categorical) if c in df.columns and c != target]
-    return list(dict.fromkeys(num_cols)), list(dict.fromkeys(cat_cols))
+def default_model_specs(random_state: int = 42) -> tuple[ModelSpec, ...]:
+    seed = int(random_state)
+    return (
+        ModelSpec(
+            "Logistic Regression",
+            "Linear",
+            True,
+            LogisticRegression(max_iter=1000, random_state=seed),
+        ),
+        ModelSpec(
+            "Decision Tree",
+            "Single Tree",
+            False,
+            DecisionTreeClassifier(random_state=seed),
+        ),
+        ModelSpec(
+            "Random Forest",
+            "Bagging Ensemble",
+            False,
+            RandomForestClassifier(n_estimators=200, random_state=seed, n_jobs=-1),
+        ),
+        ModelSpec(
+            "Gradient Boosting",
+            "Boosting Ensemble",
+            False,
+            GradientBoostingClassifier(random_state=seed),
+        ),
+        ModelSpec("Linear SVM", "Margin / Linear", True, LinearSVC(random_state=seed)),
+        ModelSpec(
+            "KNN (k=15)",
+            "Distance-Based",
+            True,
+            KNeighborsClassifier(n_neighbors=15, n_jobs=-1),
+        ),
+    )
 
 
-def _prepare_frame(
-    df: pd.DataFrame,
+def build_model_pipelines(
     num_cols: list[str],
     cat_cols: list[str],
-) -> pd.DataFrame:
-    cols = [c for c in num_cols + cat_cols if c in df.columns]
-    work = df.loc[:, cols].copy()
-    for col in num_cols:
-        if col in work.columns:
-            work[col] = to_numeric_series(as_series(work, col))
-    for col in cat_cols:
-        if col in work.columns:
-            work[col] = series_to_text(as_series(work, col))
-    return work
-
-
-def prepare_splits(
-    train_df: pd.DataFrame,
-    test_df: pd.DataFrame,
-    target_column: str | None = None,
-) -> PreparedSplits:
-    require_non_empty(train_df, "train_df")
-    require_non_empty(test_df, "test_df")
-    schema = infer_schema(train_df, target_column=target_column)
-    target = target_column or schema.target_column
-    if not target or target not in train_df.columns or target not in test_df.columns:
-        raise TransformError(
-            "Target column could not be identified in both train and test splits."
+    random_state: int = 42,
+    specs: tuple[ModelSpec, ...] | None = None,
+) -> dict[str, Pipeline]:
+    active_specs = specs if specs is not None else default_model_specs(random_state)
+    return {
+        spec.name: Pipeline(
+            [
+                (
+                    "prep",
+                    build_preprocessor(
+                        num_cols, cat_cols, scale_numeric=spec.scale_numeric
+                    ),
+                ),
+                ("clf", spec.estimator),
+            ]
         )
-    y_train = extract_binary_target(train_df, target)
-    y_test = extract_binary_target(test_df, target)
-    if (
-        bool(y_train.isna().any())
-        or bool(y_test.isna().any())
-        or y_train.nunique() < 2
-        or y_test.nunique() < 2
-    ):
-        raise TransformError(
-            f"Target column '{target}' must contain both classes without NaNs in train and test splits."
-        )
-    num_cols, cat_cols = _feature_lists(train_df, schema, target)
-    common_num = [c for c in num_cols if c in test_df.columns]
-    common_cat = [c for c in cat_cols if c in test_df.columns]
-    if not common_num and not common_cat:
-        raise TransformError("No shared numeric or categorical features across splits.")
-    return PreparedSplits(
-        x_train=_prepare_frame(train_df, common_num, common_cat),
-        y_train=y_train.astype(int),
-        x_test=_prepare_frame(test_df, common_num, common_cat),
-        y_test=y_test.astype(int),
-        target_column=target,
-        num_cols=tuple(common_num),
-        cat_cols=tuple(common_cat),
-    )
+        for spec in active_specs
+    }
 
 
 def _compute_roc_auc(pipe: Pipeline, x_test: pd.DataFrame, y_test: pd.Series) -> float:

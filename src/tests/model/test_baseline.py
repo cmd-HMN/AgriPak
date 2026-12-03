@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from src.common.errors import InputNotFoundError
-from src.model.baseline.logistic import (
+from src.model.baseline import (
     load_split_folder,
     run_baseline,
     train_evaluate_logistic,

@@ -14,7 +14,7 @@ from src.common.plotting import (
     run_plot_jobs,
     skip_plot,
 )
-from src.model.comparison.evaluate import ComparisonBundle
+from src.model.comparison import ComparisonBundle
 
 _SPEC_CV_METRICS = PlotSpec(
     "cv_metrics_comparison",

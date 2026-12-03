@@ -3,11 +3,15 @@ from __future__ import annotations
 from pathlib import Path
 
 from src.common.io import ensure_directory, write_text_file
-from src.common.validation import to_float
-from src.common.report import relative_asset_prefix, write_fragment
-from src.common.report import render_exit_code_table, render_plot_markdown
 from src.common.plotting import PlotArtifact
-from src.model.comparison.evaluate import ComparisonBundle, format_comparison_markdown
+from src.common.report import (
+    relative_asset_prefix,
+    render_exit_code_table,
+    render_plot_markdown,
+    write_fragment,
+)
+from src.common.validation import to_float
+from src.model.comparison import ComparisonBundle, format_comparison_markdown
 
 
 def _render_overview_section(bundle: ComparisonBundle) -> list[str]:
