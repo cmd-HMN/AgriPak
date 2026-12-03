@@ -2,7 +2,7 @@ import pandas as pd
 
 from src.common.schema import infer_schema
 from src.preprocess.features import select_features
-from src.preprocess.pipeline import evaluate_feature_sets, run_preprocess_pipeline
+from src.preprocess.pipeline import PreprocessBundle, evaluate_feature_sets
 
 
 def test_run_ablation_study(prep_df: pd.DataFrame) -> None:
@@ -16,8 +16,6 @@ def test_run_ablation_study(prep_df: pd.DataFrame) -> None:
     assert "hgb_roc_auc" in ev.cv_table.columns
 
 
-def test_run_preprocessing_pipeline(prep_df: pd.DataFrame) -> None:
-    df = pd.concat([prep_df, prep_df], ignore_index=True)
-    result = run_preprocess_pipeline(df, n_splits=3)
-    assert len(result.processed_df) == len(df)
-    assert not result.evaluation.cv_table.empty
+def test_run_preprocessing_pipeline(prep_bundle: PreprocessBundle) -> None:
+    assert len(prep_bundle.processed_df) == len(prep_bundle.raw_df)
+    assert not prep_bundle.evaluation.cv_table.empty

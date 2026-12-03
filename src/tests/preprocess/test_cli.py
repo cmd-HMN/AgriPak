@@ -2,36 +2,17 @@ import subprocess
 import sys
 from pathlib import Path
 
-
-def _run_prep_cli(args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-m", "src.preprocess", *args],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+from src.preprocess.cli import main as prep_cli_main
 
 
 def test_preprocess_cli_commands(tmp_path: Path, prep_csv_path: Path) -> None:
-    feat_out = tmp_path / "feat_out"
+    log = ["--log-dir", str(tmp_path / "log")]
+    assert prep_cli_main(["transform", "--input", str(prep_csv_path), "--output", str(tmp_path / "feat_out"), *log]) == 0
+    for cmd in ("encode", "scale", "select", "evaluate"):
+        assert prep_cli_main([cmd, "--input", str(prep_csv_path), *log]) == 0
+    assert prep_cli_main(["plot", "--input", str(prep_csv_path), "--assets", str(tmp_path / "plots"), *log]) == 0
     assert (
-        _run_prep_cli(
-            ["transform", "--input", str(prep_csv_path), "--output", str(feat_out)]
-        ).returncode
-        == 0
-    )
-    assert _run_prep_cli(["encode", "--input", str(prep_csv_path)]).returncode == 0
-    assert _run_prep_cli(["scale", "--input", str(prep_csv_path)]).returncode == 0
-    assert _run_prep_cli(["select", "--input", str(prep_csv_path)]).returncode == 0
-    assert _run_prep_cli(["evaluate", "--input", str(prep_csv_path)]).returncode == 0
-    assert (
-        _run_prep_cli(
-            ["plot", "--input", str(prep_csv_path), "--assets", str(tmp_path / "plots")]
-        ).returncode
-        == 0
-    )
-    assert (
-        _run_prep_cli(
+        prep_cli_main(
             [
                 "report",
                 "--input",
@@ -40,12 +21,13 @@ def test_preprocess_cli_commands(tmp_path: Path, prep_csv_path: Path) -> None:
                 str(tmp_path / "rep"),
                 "--assets",
                 str(tmp_path / "rep_assets"),
+                *log,
             ]
-        ).returncode
+        )
         == 0
     )
     assert (
-        _run_prep_cli(
+        prep_cli_main(
             [
                 "run",
                 "--input",
@@ -54,38 +36,41 @@ def test_preprocess_cli_commands(tmp_path: Path, prep_csv_path: Path) -> None:
                 str(tmp_path / "all_out"),
                 "--assets",
                 str(tmp_path / "all_assets"),
+                *log,
             ]
-        ).returncode
+        )
         == 0
     )
+    help_proc = subprocess.run(
+        [sys.executable, "-m", "src.preprocess", "help"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert help_proc.returncode == 0
 
 
 def test_preprocess_cli_exit_codes_and_debug(
     tmp_path: Path, prep_csv_path: Path
 ) -> None:
-    assert _run_prep_cli(["unknown_cmd"]).returncode == 2
+    log = ["--log-dir", str(tmp_path / "log")]
+    assert prep_cli_main(["unknown_cmd", *log]) == 2
     assert (
-        _run_prep_cli(
-            [
-                "transform",
-                "--input",
-                str(tmp_path / "missing.csv"),
-                "--output",
-                str(tmp_path / "o"),
-            ]
-        ).returncode
+        prep_cli_main(
+            ["transform", "--input", str(tmp_path / "missing.csv"), "--output", str(tmp_path / "o"), *log]
+        )
         == 3
     )
     empty = tmp_path / "empty.csv"
     empty.write_text("", encoding="utf-8")
     assert (
-        _run_prep_cli(
-            ["transform", "--input", str(empty), "--output", str(tmp_path / "o2")]
-        ).returncode
+        prep_cli_main(
+            ["transform", "--input", str(empty), "--output", str(tmp_path / "o2"), *log]
+        )
         == 4
     )
     assert (
-        _run_prep_cli(
+        prep_cli_main(
             [
                 "encode",
                 "--input",
@@ -94,12 +79,13 @@ def test_preprocess_cli_exit_codes_and_debug(
                 str(tmp_path / "o3"),
                 "--encode-method",
                 "bad",
+                *log,
             ]
-        ).returncode
+        )
         == 9
     )
     assert (
-        _run_prep_cli(
+        prep_cli_main(
             [
                 "--debug",
                 "transform",
@@ -107,7 +93,8 @@ def test_preprocess_cli_exit_codes_and_debug(
                 str(tmp_path / "missing.csv"),
                 "--output",
                 str(tmp_path / "o4"),
+                *log,
             ]
-        ).returncode
+        )
         == 3
     )

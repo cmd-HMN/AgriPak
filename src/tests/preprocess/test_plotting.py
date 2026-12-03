@@ -3,15 +3,13 @@ from pathlib import Path
 import pandas as pd
 
 from src.preprocess.charts import generate_preprocess_plots
-from src.preprocess.pipeline import run_preprocess_pipeline
+from src.preprocess.pipeline import PreprocessBundle, run_preprocess_pipeline
 
 
 def test_generate_preprocess_plots_4_artifacts(
-    tmp_path: Path, prep_df: pd.DataFrame
+    tmp_path: Path, prep_bundle: PreprocessBundle
 ) -> None:
-    df = pd.concat([prep_df, prep_df], ignore_index=True)
-    result = run_preprocess_pipeline(df, n_splits=3)
-    artifacts = generate_preprocess_plots(result, tmp_path / "assets")
+    artifacts = generate_preprocess_plots(prep_bundle, tmp_path / "assets")
     assert len(artifacts) == 4
     generated = [a for a in artifacts if a.generated and a.path is not None]
     assert len(generated) == 4

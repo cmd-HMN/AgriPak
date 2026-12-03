@@ -45,11 +45,7 @@ _SPEC_CV = PlotSpec(
 
 
 def _plot_engineered_features(bundle: PreprocessBundle, out_dir: Path) -> PlotArtifact:
-    cols = [
-        c
-        for c in bundle.engineered.engineered_cols
-        if c in bundle.engineered.df.columns
-    ]
+    cols = [c for c in bundle.engineered.engineered_cols if c in bundle.engineered.df.columns]
     if not cols:
         return skip_plot(_SPEC_ENG, "No engineered columns available")
     fig, axes = create_grid(len(cols))
@@ -61,18 +57,14 @@ def _plot_engineered_features(bundle: PreprocessBundle, out_dir: Path) -> PlotAr
     return finish_plot(_SPEC_ENG, fig, out_dir)
 
 
-def _plot_signal_sum_risk(bundle: PreprocessBundle, out_dir: Path) -> PlotArtifact:
-    target_col = bundle.schema.target_column
+def _plot_signal_sum_risk(
+    bundle: PreprocessBundle, out_dir: Path, y_target: pd.Series | None
+) -> PlotArtifact:
     sig_col = bundle.engineered.signal_sum_col
-    if (
-        not target_col
-        or target_col not in bundle.engineered.df.columns
-        or sig_col not in bundle.engineered.df.columns
-    ):
+    if y_target is None or sig_col not in bundle.engineered.df.columns:
         return skip_plot(_SPEC_SIG, "Missing target or signal sum column")
-    y = extract_binary_target(bundle.engineered.df, target_col)
     grouped = (
-        pd.DataFrame({sig_col: bundle.engineered.df[sig_col], "target": y})
+        pd.DataFrame({sig_col: bundle.engineered.df[sig_col], "target": y_target})
         .groupby(sig_col, as_index=False)
         .agg(target=("target", "mean"))
     )
@@ -91,16 +83,11 @@ def _plot_signal_sum_risk(bundle: PreprocessBundle, out_dir: Path) -> PlotArtifa
 
 
 def _plot_driver_by_signal_curves(
-    bundle: PreprocessBundle, out_dir: Path
+    bundle: PreprocessBundle, out_dir: Path, y_target: pd.Series | None
 ) -> PlotArtifact:
-    target_col = bundle.schema.target_column
     driver = bundle.engineered.primary_driver
     sig_col = bundle.engineered.signal_sum_col
-    if (
-        not target_col
-        or driver == UNIDENTIFIED
-        or driver not in bundle.engineered.df.columns
-    ):
+    if y_target is None or driver == UNIDENTIFIED or driver not in bundle.engineered.df.columns:
         return skip_plot(_SPEC_DRV, "Missing target or primary driver")
     work = pd.DataFrame(
         {
@@ -110,7 +97,7 @@ def _plot_driver_by_signal_curves(
             "sig_bucket": np.where(
                 bundle.engineered.df[sig_col] == 0, "0 signals", "1+ signals"
             ),
-            "target": extract_binary_target(bundle.engineered.df, target_col),
+            "target": y_target,
         }
     ).dropna()
     if work.empty:
@@ -142,22 +129,9 @@ def _plot_cv_model_comparison(bundle: PreprocessBundle, out_dir: Path) -> PlotAr
     if table.empty:
         return skip_plot(_SPEC_CV, "No CV evaluation results")
     fig, ax = plt.subplots(figsize=(9, 4.8))
-    x = np.arange(len(table))
-    width = 0.35
-    ax.bar(
-        x - width / 2,
-        table["logreg_roc_auc"],
-        width,
-        label="LogisticRegression",
-        color="#3182ce",
-    )
-    ax.bar(
-        x + width / 2,
-        table["hgb_roc_auc"],
-        width,
-        label="HistGradientBoosting",
-        color="#2f855a",
-    )
+    x, width = np.arange(len(table)), 0.35
+    ax.bar(x - width / 2, table["logreg_roc_auc"], width, label="LogisticRegression", color="#3182ce")
+    ax.bar(x + width / 2, table["hgb_roc_auc"], width, label="HistGradientBoosting", color="#2f855a")
     ax.set_xticks(x)
     ax.set_xticklabels(table["feature_set"], rotation=20, ha="right", fontsize=8)
     ax.set_ylim(0.45, 1.0)
@@ -173,10 +147,16 @@ def generate_preprocess_plots(
     out_dir: Path,
     on_plot: Callable[[str], None] | None = None,
 ) -> list[PlotArtifact]:
+    tc = bundle.schema.target_column
+    y_target = (
+        extract_binary_target(bundle.engineered.df, tc)
+        if tc and tc in bundle.engineered.df.columns
+        else None
+    )
     jobs = [
         (_SPEC_ENG, lambda: _plot_engineered_features(bundle, out_dir)),
-        (_SPEC_SIG, lambda: _plot_signal_sum_risk(bundle, out_dir)),
-        (_SPEC_DRV, lambda: _plot_driver_by_signal_curves(bundle, out_dir)),
+        (_SPEC_SIG, lambda: _plot_signal_sum_risk(bundle, out_dir, y_target)),
+        (_SPEC_DRV, lambda: _plot_driver_by_signal_curves(bundle, out_dir, y_target)),
         (_SPEC_CV, lambda: _plot_cv_model_comparison(bundle, out_dir)),
     ]
     return run_plot_jobs(jobs, on_plot)

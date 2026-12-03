@@ -1,5 +1,6 @@
 import argparse
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -31,18 +32,7 @@ def _configure_extra(parser: argparse.ArgumentParser) -> None:
         "command",
         nargs="?",
         default="run",
-        choices=[
-            "run",
-            "transform",
-            "encode",
-            "scale",
-            "select",
-            "split",
-            "evaluate",
-            "plot",
-            "report",
-            "help",
-        ],
+        choices=["run", "transform", "encode", "scale", "select", "split", "evaluate", "plot", "report", "help"],
     )
     parser.add_argument("--assets", type=Path, default=_DEFAULT_ASSETS)
     parser.add_argument("--scale-method", default="standard")
@@ -57,9 +47,25 @@ def _resolve_combined_report(args: argparse.Namespace) -> Path | None:
     if args.combined_report is not None:
         return Path(args.combined_report)
     out_dir = Path(args.output)
-    if out_dir == _DEFAULT_OUT or out_dir == Path("data/clean"):
-        return _DEFAULT_COMBINED_REPORT
-    return None
+    return _DEFAULT_COMBINED_REPORT if out_dir in {_DEFAULT_OUT, Path("data/clean")} else None
+
+
+def _run_simple_cmd(
+    console: Console,
+    total: float,
+    label: str,
+    runner: Callable[[Any], Any],
+    summary_title: str,
+    rows_fn: Callable[[Any], list[tuple[str, str]]],
+) -> int:
+    state: dict[str, Any] = {}
+
+    def _run(tick: Any) -> None:
+        state["res"] = runner(tick)
+
+    run_with_progress(console, total, label, _run)
+    print_summary_table(console, summary_title, rows_fn(state["res"]))
+    return EXIT_SUCCESS
 
 
 def _run_and_report(
@@ -68,13 +74,11 @@ def _run_and_report(
     *,
     label: str,
     summary_title: str,
-    summary_rows_fn: Any,
+    summary_rows_fn: Callable[[dict[str, Any]], list[tuple[str, str]]],
 ) -> int:
-    out_dir = Path(args.output)
-    assets_dir = Path(args.assets)
-    state: dict[str, Any] = {}
+    out_dir, assets_dir = Path(args.output), Path(args.assets)
 
-    def _run(tick: Any) -> None:
+    def _runner(tick: Any) -> dict[str, Any]:
         tick("Loading modules", 0.0)
         from src.common.io import load_dataset
         from src.common.report import relative_asset_prefix
@@ -94,15 +98,12 @@ def _run_and_report(
         )
         tick("Writing reports", 5.0)
         prefix = relative_asset_prefix(assets_dir, out_dir)
-        state["paths"] = generate_preprocess_reports(
+        paths = generate_preprocess_reports(
             bundle, plots, out_dir, prefix, _resolve_combined_report(args)
         )
-        state["rows"] = len(df)
-        state["bundle"] = bundle
+        return {"rows": len(df), "bundle": bundle, "paths": paths}
 
-    run_with_progress(console, 100.0, label, _run)
-    print_summary_table(console, summary_title, summary_rows_fn(state))
-    return EXIT_SUCCESS
+    return _run_simple_cmd(console, 100.0, label, _runner, summary_title, summary_rows_fn)
 
 
 def _cmd_run(args: argparse.Namespace, console: Console) -> int:
@@ -119,177 +120,6 @@ def _cmd_run(args: argparse.Namespace, console: Console) -> int:
     )
 
 
-def _cmd_transform(args: argparse.Namespace, console: Console) -> int:
-    in_path = Path(args.input)
-    out_file = Path(args.output) / "engineered.csv"
-    state: dict[str, Any] = {}
-
-    def _run(tick: Any) -> None:
-        tick("Loading modules")
-        from src.common.io import load_dataset, save_dataframe
-        from src.preprocess.features import engineer_features
-
-        tick("Engineering features")
-        df = load_dataset(in_path)
-        res = engineer_features(df)
-        tick("Saving CSV")
-        save_dataframe(res.df, out_file, source_input=in_path)
-        state["res"] = res
-
-    run_with_progress(console, 3, "Transform Features", _run)
-    res = state["res"]
-    print_summary_table(
-        console,
-        "Transform",
-        [("Engineered", ", ".join(res.engineered_cols)), ("Output", str(out_file))],
-    )
-    return EXIT_SUCCESS
-
-
-def _cmd_encode(args: argparse.Namespace, console: Console) -> int:
-    state: dict[str, Any] = {}
-
-    def _run(tick: Any) -> None:
-        tick("Loading modules")
-        from src.common.io import load_dataset
-        from src.common.schema import infer_schema
-        from src.preprocess.pipeline import encode_categorical_columns
-
-        tick("Encoding categoricals")
-        df = load_dataset(Path(args.input))
-        schema = infer_schema(df)
-        state["res"] = encode_categorical_columns(
-            df, list(schema.categorical), method=args.encode_method
-        )
-
-    run_with_progress(console, 2, "Encode Categoricals", _run)
-    res = state["res"]
-    print_summary_table(
-        console,
-        "Encode",
-        [
-            ("Method", res.method),
-            ("Source", str(len(res.source_columns))),
-            ("Encoded", str(len(res.encoded_columns))),
-        ],
-    )
-    return EXIT_SUCCESS
-
-
-def _cmd_scale(args: argparse.Namespace, console: Console) -> int:
-    state: dict[str, Any] = {}
-
-    def _run(tick: Any) -> None:
-        tick("Loading modules")
-        from src.common.io import load_dataset
-        from src.common.schema import infer_schema
-        from src.preprocess.pipeline import scale_numeric_columns
-
-        tick("Scaling numerics")
-        df = load_dataset(Path(args.input))
-        schema = infer_schema(df)
-        state["res"] = scale_numeric_columns(
-            df, list(schema.numeric_columns), method=args.scale_method
-        )
-
-    run_with_progress(console, 2, "Scale Numerics", _run)
-    res = state["res"]
-    print_summary_table(
-        console,
-        "Scale",
-        [
-            ("Method", res.method),
-            ("Scaled", str(len(res.scaled_columns))),
-            ("Zero-Var", str(len(res.zero_variance_columns))),
-        ],
-    )
-    return EXIT_SUCCESS
-
-
-def _cmd_select(args: argparse.Namespace, console: Console) -> int:
-    state: dict[str, Any] = {}
-
-    def _run(tick: Any) -> None:
-        tick("Loading modules")
-        from src.common.io import load_dataset
-        from src.common.schema import infer_schema
-        from src.preprocess.features import engineer_features, select_features
-
-        tick("Selecting features")
-        df = load_dataset(Path(args.input))
-        eng = engineer_features(df)
-        state["sel"] = select_features(eng.df, infer_schema(df), eng.engineered_cols)
-
-    run_with_progress(console, 2, "Select Features", _run)
-    sel = state["sel"]
-    print_summary_table(
-        console,
-        "Selection",
-        [
-            ("Selected", str(len(sel.selected_features))),
-            ("Dropped", str(len(sel.dropped_features))),
-        ],
-    )
-    return EXIT_SUCCESS
-
-
-def _cmd_evaluate(args: argparse.Namespace, console: Console) -> int:
-    state: dict[str, Any] = {}
-
-    def _run(tick: Any) -> None:
-        tick("Loading modules")
-        from src.common.io import load_dataset
-        from src.common.schema import infer_schema
-        from src.preprocess.features import engineer_features, select_features
-        from src.preprocess.pipeline import evaluate_feature_sets
-
-        tick("Running CV evaluation")
-        df = load_dataset(Path(args.input))
-        schema = infer_schema(df)
-        eng = engineer_features(df, schema)
-        sel = select_features(eng.df, schema, eng.engineered_cols)
-        state["ev"] = evaluate_feature_sets(eng.df, schema, sel)
-
-    run_with_progress(console, 2, "CV Evaluation", _run)
-    ev = state["ev"]
-    print_summary_table(
-        console,
-        "CV Evaluation",
-        [
-            ("Ablation Delta", f"{ev.ablation_delta:+.4f}"),
-            ("Noise Lift", f"{ev.noise_lift:+.4f}"),
-        ],
-    )
-    return EXIT_SUCCESS
-
-
-def _cmd_plot(args: argparse.Namespace, console: Console) -> int:
-    state: dict[str, Any] = {}
-
-    def _run(tick: Any) -> None:
-        tick("Loading modules")
-        from src.common.io import load_dataset
-        from src.preprocess.charts import generate_preprocess_plots
-        from src.preprocess.pipeline import run_preprocess_pipeline
-
-        tick("Loading dataset")
-        df = load_dataset(Path(args.input))
-        tick("Running pipeline")
-        bundle = run_preprocess_pipeline(df, run_cv=True)
-        tick("Generating plots")
-        state["plots"] = generate_preprocess_plots(bundle, Path(args.assets))
-
-    run_with_progress(console, 4, "Preprocess Plots", _run)
-    plots = state["plots"]
-    created = sum(1 for p in plots if p.path is not None)
-    print_summary_table(
-        console,
-        "Plots",
-        [("Generated", str(created)), ("Skipped", str(len(plots) - created))],
-    )
-    return EXIT_SUCCESS
-
-
 def _cmd_report(args: argparse.Namespace, console: Console) -> int:
     return _run_and_report(
         args,
@@ -303,51 +133,191 @@ def _cmd_report(args: argparse.Namespace, console: Console) -> int:
     )
 
 
+def _cmd_transform(args: argparse.Namespace, console: Console) -> int:
+    in_path = Path(args.input)
+    out_file = Path(args.output) / "engineered.csv"
+
+    def _runner(tick: Any) -> Any:
+        tick("Loading modules")
+        from src.common.io import load_dataset, save_dataframe
+        from src.preprocess.features import engineer_features
+
+        tick("Engineering features")
+        res = engineer_features(load_dataset(in_path))
+        tick("Saving CSV")
+        save_dataframe(res.df, out_file, source_input=in_path)
+        return res
+
+    return _run_simple_cmd(
+        console,
+        3,
+        "Transform Features",
+        _runner,
+        "Transform",
+        lambda r: [("Engineered", ", ".join(r.engineered_cols)), ("Output", str(out_file))],
+    )
+
+
+def _cmd_encode(args: argparse.Namespace, console: Console) -> int:
+    def _runner(tick: Any) -> Any:
+        tick("Loading modules")
+        from src.common.io import load_dataset
+        from src.common.schema import infer_schema
+        from src.preprocess.pipeline import encode_categorical_columns
+
+        tick("Encoding categoricals")
+        df = load_dataset(Path(args.input))
+        return encode_categorical_columns(
+            df, list(infer_schema(df, resolve_driver_ranks=False).categorical), method=args.encode_method
+        )
+
+    return _run_simple_cmd(
+        console,
+        2,
+        "Encode Categoricals",
+        _runner,
+        "Encode",
+        lambda r: [
+            ("Method", r.method),
+            ("Source", str(len(r.source_columns))),
+            ("Encoded", str(len(r.encoded_columns))),
+        ],
+    )
+
+
+def _cmd_scale(args: argparse.Namespace, console: Console) -> int:
+    def _runner(tick: Any) -> Any:
+        tick("Loading modules")
+        from src.common.io import load_dataset
+        from src.common.schema import infer_schema
+        from src.preprocess.pipeline import scale_numeric_columns
+
+        tick("Scaling numerics")
+        df = load_dataset(Path(args.input))
+        return scale_numeric_columns(
+            df, list(infer_schema(df, resolve_driver_ranks=False).numeric_columns), method=args.scale_method
+        )
+
+    return _run_simple_cmd(
+        console,
+        2,
+        "Scale Numerics",
+        _runner,
+        "Scale",
+        lambda r: [
+            ("Method", r.method),
+            ("Scaled", str(len(r.scaled_columns))),
+            ("Zero-Var", str(len(r.zero_variance_columns))),
+        ],
+    )
+
+
+def _cmd_select(args: argparse.Namespace, console: Console) -> int:
+    def _runner(tick: Any) -> Any:
+        tick("Loading modules")
+        from src.common.io import load_dataset
+        from src.common.schema import infer_schema
+        from src.preprocess.features import engineer_features, select_features
+
+        tick("Selecting features")
+        df = load_dataset(Path(args.input))
+        schema = infer_schema(df)
+        eng = engineer_features(df, schema)
+        return select_features(eng.df, schema, eng.engineered_cols)
+
+    return _run_simple_cmd(
+        console,
+        2,
+        "Select Features",
+        _runner,
+        "Selection",
+        lambda s: [("Selected", str(len(s.selected_features))), ("Dropped", str(len(s.dropped_features)))],
+    )
+
+
+def _cmd_evaluate(args: argparse.Namespace, console: Console) -> int:
+    def _runner(tick: Any) -> Any:
+        tick("Loading modules")
+        from src.common.io import load_dataset
+        from src.common.schema import infer_schema
+        from src.preprocess.features import engineer_features, select_features
+        from src.preprocess.pipeline import evaluate_feature_sets
+
+        tick("Running CV evaluation")
+        df = load_dataset(Path(args.input))
+        schema = infer_schema(df)
+        eng = engineer_features(df, schema)
+        sel = select_features(eng.df, schema, eng.engineered_cols)
+        return evaluate_feature_sets(eng.df, schema, sel)
+
+    return _run_simple_cmd(
+        console,
+        2,
+        "CV Evaluation",
+        _runner,
+        "CV Evaluation",
+        lambda ev: [("Ablation Delta", f"{ev.ablation_delta:+.4f}"), ("Noise Lift", f"{ev.noise_lift:+.4f}")],
+    )
+
+
+def _cmd_plot(args: argparse.Namespace, console: Console) -> int:
+    def _runner(tick: Any) -> Any:
+        tick("Loading modules")
+        from src.common.io import load_dataset
+        from src.preprocess.charts import generate_preprocess_plots
+        from src.preprocess.pipeline import run_preprocess_pipeline
+
+        tick("Loading dataset")
+        bundle = run_preprocess_pipeline(load_dataset(Path(args.input)), run_cv=True)
+        tick("Generating plots")
+        return generate_preprocess_plots(bundle, Path(args.assets))
+
+    return _run_simple_cmd(
+        console,
+        4,
+        "Preprocess Plots",
+        _runner,
+        "Plots",
+        lambda plots: [
+            ("Generated", str(created := sum(1 for p in plots if p.path is not None))),
+            ("Skipped", str(len(plots) - created)),
+        ],
+    )
+
+
 def _cmd_split(args: argparse.Namespace, console: Console) -> int:
     in_path = Path(args.input)
-    out_dir = (
-        Path("data/splits") if Path(args.output) == _DEFAULT_OUT else Path(args.output)
-    )
-    state: dict[str, Any] = {}
+    out_dir = Path("data/splits") if Path(args.output) == _DEFAULT_OUT else Path(args.output)
 
-    def _run(tick: Any) -> None:
+    def _runner(tick: Any) -> Any:
         tick("Loading modules", 0.0)
         from src.common.io import load_dataset
-        from src.preprocess.splitting import (
-            save_train_test_split,
-            split_train_test,
-        )
+        from src.preprocess.splitting import save_train_test_split, split_train_test
 
         tick("Loading dataset", 20.0)
         df = load_dataset(in_path)
         tick("Creating stratified split", 40.0)
         res = split_train_test(
-            df,
-            target_column=args.target,
-            test_size=args.test_size,
-            random_state=args.seed,
+            df, target_column=args.target, test_size=args.test_size, random_state=args.seed
         )
         tick("Saving train/test CSVs", 30.0)
-        state["res"] = save_train_test_split(res, out_dir, source_input=in_path)
+        return save_train_test_split(res, out_dir, source_input=in_path)
 
-    run_with_progress(console, 100.0, "Stratified Split", _run)
-    res = state["res"]
-    print_summary_table(
+    return _run_simple_cmd(
         console,
+        100.0,
+        "Stratified Split",
+        _runner,
         "Stratified Train-Test Split",
-        [
+        lambda res: [
             ("Target", res.target_column),
             ("Seed / Test Size", f"{res.random_state} / {res.test_size:.0%}"),
-            (
-                "Train Rows",
-                f"{len(res.train_df):,} ({res.train_positive_rate:.1%} pos)",
-            ),
+            ("Train Rows", f"{len(res.train_df):,} ({res.train_positive_rate:.1%} pos)"),
             ("Test Rows", f"{len(res.test_df):,} ({res.test_positive_rate:.1%} pos)"),
             ("Train CSV", str(res.train_path)),
             ("Test CSV", str(res.test_path)),
         ],
     )
-    return EXIT_SUCCESS
 
 
 def _execute(

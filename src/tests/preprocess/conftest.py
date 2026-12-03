@@ -3,12 +3,12 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from src.preprocess.pipeline import PreprocessBundle, run_preprocess_pipeline
 
-@pytest.fixture
-def prep_df() -> pd.DataFrame:
-    rows = []
-    for idx in range(30):
-        rows.append(
+
+def _make_prep_df() -> pd.DataFrame:
+    return pd.DataFrame(
+        [
             {
                 "crop": ["Wheat", "Rice", "Cotton"][idx % 3],
                 "province": ["Punjab", "Sindh", "KP"][idx % 3],
@@ -20,8 +20,20 @@ def prep_df() -> pd.DataFrame:
                 "irrigated": idx % 2,
                 "high_risk": 1 if idx % 3 == 0 else 0,
             }
-        )
-    return pd.DataFrame(rows)
+            for idx in range(30)
+        ]
+    )
+
+
+@pytest.fixture
+def prep_df() -> pd.DataFrame:
+    return _make_prep_df()
+
+
+@pytest.fixture(scope="session")
+def prep_bundle() -> PreprocessBundle:
+    base = _make_prep_df()
+    return run_preprocess_pipeline(pd.concat([base, base], ignore_index=True), n_splits=3)
 
 
 @pytest.fixture
