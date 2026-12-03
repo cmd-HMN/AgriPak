@@ -141,9 +141,9 @@ def _readme_footer() -> list[str]:
         "## Run",
         "",
         "```bash",
-        "uv run python -m src.preprocess run --input data/raw --output src/preprocess --assets src/preprocess/assets",
+        "uv run python -m src.preprocess run --input data/raw --output src/preprocess --assets src/assets",
         "uv run python -m src.preprocess evaluate --input data/raw",
-        "uv run python -m src.preprocess plot --input data/raw --assets src/preprocess/assets",
+        "uv run python -m src.preprocess plot --input data/raw --assets src/assets",
         "```",
         "",
     ]

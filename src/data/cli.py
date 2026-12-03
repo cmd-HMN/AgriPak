@@ -31,7 +31,7 @@ _SUBCOMMANDS = ("run", "audit", "clean", "analyze", "plot", "report", "help")
 
 def _configure_extra(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("command", nargs="?", default="run", choices=_SUBCOMMANDS)
-    parser.add_argument("--assets", type=Path, default=Path("src/data/assets"))
+    parser.add_argument("--assets", type=Path, default=Path("src/assets"))
     parser.add_argument("--report", type=Path, default=Path("src/data/README.md"))
     parser.add_argument(
         "--fragment", type=Path, default=Path("src/assets/fragments/data.md")

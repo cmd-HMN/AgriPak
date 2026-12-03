@@ -16,7 +16,7 @@ from src.common.cli import (
 from src.common.errors import EXIT_SUCCESS, InvalidArgumentError
 
 _DEFAULT_OUT = Path("src/preprocess")
-_DEFAULT_ASSETS = Path("src/preprocess/assets")
+_DEFAULT_ASSETS = Path("src/assets")
 _DEFAULT_COMBINED_REPORT = Path("src/data/README.md")
 _CLI_SPEC = CLISpec(
     prog="python -m src.preprocess",
