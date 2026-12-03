@@ -11,7 +11,7 @@ from src.model.baseline.logistic import (
     run_baseline,
     train_evaluate_logistic,
 )
-from src.preprocess.modeling.splitting import save_train_test_split, split_train_test
+from src.preprocess.splitting import save_train_test_split, split_train_test
 
 
 def _make_sample_df() -> pd.DataFrame:

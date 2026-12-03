@@ -1,7 +1,6 @@
 import pandas as pd
 
 from src.common.schema import (
-    apply_to_columns,
     infer_schema,
     resolve_drivers,
 )
@@ -27,11 +26,3 @@ def test_infer_schema_unidentified_fallbacks(unidentified_df: pd.DataFrame) -> N
     schema = resolve_drivers(no_cat, infer_schema(no_cat))
     assert schema.primary_subgroup == UNIDENTIFIED
     assert schema.target_column in {"alpha", "gamma"}
-
-
-def test_apply_to_columns(clean_df: pd.DataFrame) -> None:
-    result = apply_to_columns(
-        clean_df, ["crop", "province"], lambda s: s.astype(str).str.upper()
-    )
-    assert result["crop"].iloc[0] == "WHEAT"
-    assert clean_df["crop"].iloc[0] == "Wheat"

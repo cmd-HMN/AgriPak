@@ -2,8 +2,7 @@ import pandas as pd
 import pytest
 
 from src.common.errors import TransformError
-from src.preprocess.transforms.encoders import encode_categorical_columns
-from src.preprocess.transforms.scalers import scale_numeric_columns
+from src.preprocess.pipeline import encode_categorical_columns, scale_numeric_columns
 
 
 def test_encode_features_onehot_and_ordinal(prep_df: pd.DataFrame) -> None:

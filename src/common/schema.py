@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import cast
 
@@ -69,18 +68,6 @@ class DatasetSchema:
             + self.text_columns
         )
         return tuple(col for col in ordered if col != self.target_column)
-
-
-def apply_to_columns(
-    frame: pd.DataFrame,
-    columns: list[str],
-    transform: Callable[[pd.Series], pd.Series],
-) -> pd.DataFrame:
-    out = frame.copy()
-    for col in columns:
-        if col in out.columns:
-            out[col] = transform(as_series(out, col))
-    return out
 
 
 def series_to_text(

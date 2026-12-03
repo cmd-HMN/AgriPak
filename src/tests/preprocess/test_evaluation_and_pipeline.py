@@ -1,9 +1,8 @@
 import pandas as pd
 
 from src.common.schema import infer_schema
-from src.preprocess.modeling.evaluation import evaluate_feature_sets
-from src.preprocess.modeling.workflow import run_preprocess_pipeline
-from src.preprocess.transforms.selection import select_features
+from src.preprocess.features import select_features
+from src.preprocess.pipeline import evaluate_feature_sets, run_preprocess_pipeline
 
 
 def test_run_ablation_study(prep_df: pd.DataFrame) -> None:

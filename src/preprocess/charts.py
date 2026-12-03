@@ -5,8 +5,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from src.common.validation import UNIDENTIFIED, as_series, to_numeric_series
-from src.common.schema import extract_binary_target
 from src.common.plotting import (
     PlotArtifact,
     PlotSpec,
@@ -16,7 +14,9 @@ from src.common.plotting import (
     run_plot_jobs,
     skip_plot,
 )
-from src.preprocess.modeling.workflow import PreprocessBundle
+from src.common.schema import extract_binary_target
+from src.common.validation import UNIDENTIFIED, as_series, to_numeric_series
+from src.preprocess.pipeline import PreprocessBundle
 
 _SPEC_ENG = PlotSpec(
     "engineered_features",

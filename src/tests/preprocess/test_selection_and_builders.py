@@ -1,8 +1,8 @@
 import pandas as pd
 
 from src.common.schema import infer_schema
-from src.preprocess.modeling.builders import build_column_transformer
-from src.preprocess.transforms.selection import select_features
+from src.preprocess.features import select_features
+from src.preprocess.pipeline import build_column_transformer
 
 
 def test_select_features_separates_keep_and_drop(prep_df: pd.DataFrame) -> None:

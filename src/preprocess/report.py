@@ -1,21 +1,19 @@
 from pathlib import Path
 
 from src.common.io import ensure_directory, write_text_file
-from src.common.validation import UNIDENTIFIED
+from src.common.plotting import PlotArtifact
 from src.common.report import (
     COMBINED_REPORT_PATH,
     PREPROCESS_FRAGMENT_PATH,
+    append_markdown_table,
     assemble_combined_report,
     relative_asset_prefix,
-    write_fragment,
-)
-from src.common.report import (
-    append_markdown_table,
     render_exit_code_table,
     render_plot_markdown,
+    write_fragment,
 )
-from src.common.plotting import PlotArtifact
-from src.preprocess.modeling.workflow import PreprocessBundle
+from src.common.validation import UNIDENTIFIED
+from src.preprocess.pipeline import PreprocessBundle
 
 
 def _render_overview_section(
