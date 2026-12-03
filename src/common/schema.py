@@ -1,7 +1,10 @@
+import math
 from dataclasses import dataclass, replace
 from typing import cast
 
+import numpy as np
 import pandas as pd
+from scipy import stats
 
 from src.common.validation import (
     DEFAULT_BINARY_MAP,
@@ -94,8 +97,7 @@ def series_to_float(
     return to_numeric_series(cleaned).astype(float)
 
 
-def _classify_numeric(vals: pd.Series, max_cat: int, is_int: bool = False) -> str:
-    nunique = int(vals.nunique(dropna=True))
+def _classify_numeric(vals: pd.Series, nunique: int, max_cat: int, is_int: bool = False) -> str:
     if nunique <= 1:
         return "unidentified"
     if nunique == 2:
@@ -112,8 +114,7 @@ def _classify_non_numeric(
 ) -> str:
     if pd.api.types.is_datetime64_any_dtype(series):
         return "datetime"
-    cleaned = series_to_text(series, missing_tokens)
-    non_null = cleaned.dropna()
+    non_null = series_to_text(series, missing_tokens).dropna()
     if non_null.empty:
         return "unidentified"
     lowered = non_null.str.lower()
@@ -121,42 +122,57 @@ def _classify_non_numeric(
         return "binary"
     num_vals = to_numeric_series(non_null)
     if float(num_vals.notna().mean()) >= 0.9:
-        return _classify_numeric(num_vals.dropna(), max_cat)
-    if float(non_null.str.len().mean()) > 48.0 and int(non_null.nunique()) > max_cat:
+        clean_nums = num_vals.dropna()
+        return _classify_numeric(clean_nums, int(clean_nums.nunique()), max_cat)
+    nu = int(non_null.nunique())
+    if float(non_null.str.len().mean()) > 48.0 and nu > max_cat:
         return "text"
-    if int(non_null.nunique()) <= max(max_cat * 4, 80):
-        return "categorical"
-    return "text"
+    return "categorical" if nu <= max(max_cat * 4, 80) else "text"
 
 
-def _classify_column(
+def _inspect_column(
     series: pd.Series,
     max_cat: int,
     missing_tokens: frozenset[str],
-) -> str:
+) -> tuple[str, int, int]:
+    null_count = int(series.isna().sum())
     if pd.api.types.is_bool_dtype(series):
-        return "binary" if int(series.dropna().nunique()) == 2 else "unidentified"
+        nu = int(series.dropna().nunique())
+        return ("binary" if nu == 2 else "unidentified"), nu, null_count
     if pd.api.types.is_numeric_dtype(series):
         vals = to_numeric_series(series).dropna()
         if vals.empty:
-            return "unidentified"
-        return _classify_numeric(vals, max_cat, pd.api.types.is_integer_dtype(series))
-    return _classify_non_numeric(series, max_cat, missing_tokens)
+            return "unidentified", 0, null_count
+        nu = int(vals.nunique())
+        return (
+            _classify_numeric(vals, nu, max_cat, pd.api.types.is_integer_dtype(series)),
+            nu,
+            null_count,
+        )
+    return (
+        _classify_non_numeric(series, max_cat, missing_tokens),
+        int(series.nunique(dropna=True)),
+        null_count,
+    )
 
 
 def _abs_spearman(s1: pd.Series, s2: pd.Series) -> float | None:
-    pair = pd.DataFrame({"a": s1, "b": s2}).dropna()
-    sa = as_series(pair, "a")
-    sb = as_series(pair, "b")
-    if len(pair) < 3 or int(sa.nunique()) < 2 or int(sb.nunique()) < 2:
+    a = to_numeric_series(s1).to_numpy(dtype=float)
+    b = to_numeric_series(s2).to_numpy(dtype=float)
+    mask = np.isfinite(a) & np.isfinite(b)
+    if int(mask.sum()) < 3:
         return None
-    corr = float(sa.corr(sb, method="spearman"))
-    return None if pd.isna(corr) else abs(corr)
+    av, bv = a[mask], b[mask]
+    if av.min() == av.max() or bv.min() == bv.max():
+        return None
+    corr = to_float(stats.spearmanr(av, bv)[0], float("nan"))
+    return None if math.isnan(corr) else abs(corr)
 
 
 def _select_target(
     df: pd.DataFrame,
     kinds: dict[str, str],
+    nuniq_map: dict[str, int],
     target_column: str | None,
 ) -> tuple[str, str]:
     if target_column is not None and target_column in df.columns:
@@ -167,42 +183,31 @@ def _select_target(
             continue
         if kind == "binary":
             return max(
-                cands,
-                key=lambda c: to_float(series_to_float(as_series(df, c)).std(), 0.0),
+                cands, key=lambda c: to_float(series_to_float(as_series(df, c)).std(), 0.0)
             ), kind
         if kind in {"numeric_continuous", "numeric_discrete"}:
             return max(
-                cands,
-                key=lambda c: to_float(to_numeric_series(as_series(df, c)).var(), 0.0),
+                cands, key=lambda c: to_float(to_numeric_series(as_series(df, c)).var(), 0.0)
             ), kind
-        return max(
-            cands, key=lambda c: int(as_series(df, c).nunique(dropna=True))
-        ), kind
+        return max(cands, key=lambda c: nuniq_map[c]), kind
     return UNIDENTIFIED, "unidentified"
 
 
 def _select_subgroup(
-    df: pd.DataFrame,
     kinds: dict[str, str],
+    nuniq_map: dict[str, int],
     target: str,
 ) -> str:
-    cands = [
-        c for c, k in kinds.items() if k in {"categorical", "binary"} and c != target
-    ]
+    cands = [c for c, k in kinds.items() if k in {"categorical", "binary"} and c != target]
     if not cands:
         return UNIDENTIFIED
-    preferred = [
-        c for c in cands if 2 <= int(as_series(df, c).nunique(dropna=True)) <= 20
-    ]
-    pool = preferred if preferred else cands
-    return max(pool, key=lambda c: int(as_series(df, c).nunique(dropna=True)))
+    preferred = [c for c in cands if 2 <= nuniq_map[c] <= 20]
+    return max(preferred or cands, key=lambda c: nuniq_map[c])
 
 
 def resolve_drivers(df: pd.DataFrame, schema: DatasetSchema) -> DatasetSchema:
     target = schema.target_column
-    candidates = [
-        c for c in schema.numeric_columns + schema.binary_flags if c != target
-    ]
+    candidates = [c for c in schema.numeric_columns + schema.binary_flags if c != target]
     if not candidates:
         return schema
     scored: list[tuple[float, str]] = []
@@ -214,13 +219,14 @@ def resolve_drivers(df: pd.DataFrame, schema: DatasetSchema) -> DatasetSchema:
                 scored.append((corr, col))
     if not scored:
         scored = [
-            (to_float(series_to_float(as_series(df, c)).var(), 0.0), c)
-            for c in candidates
+            (to_float(series_to_float(as_series(df, c)).var(), 0.0), c) for c in candidates
         ]
     ordered = [col for _, col in sorted(scored, key=lambda item: item[0], reverse=True)]
-    primary = ordered[0] if len(ordered) >= 1 else UNIDENTIFIED
-    secondary = ordered[1] if len(ordered) >= 2 else UNIDENTIFIED
-    return replace(schema, primary_driver=primary, secondary_driver=secondary)
+    return replace(
+        schema,
+        primary_driver=ordered[0] if len(ordered) >= 1 else UNIDENTIFIED,
+        secondary_driver=ordered[1] if len(ordered) >= 2 else UNIDENTIFIED,
+    )
 
 
 def extract_binary_target(
@@ -231,67 +237,52 @@ def extract_binary_target(
     return series_to_float(as_series(df, target_column), binary_map=binary_map)
 
 
-def _build_profiles(
-    df: pd.DataFrame,
-    kinds: dict[str, str],
-    target: str,
-    subgroup: str,
-) -> tuple[ColumnProfile, ...]:
-    n_rows = max(1, len(df))
-    profiles: list[ColumnProfile] = []
-    for col in df.columns:
-        s = as_series(df, str(col))
-        null_cnt = int(s.isna().sum())
-        role = (
-            "target"
-            if col == target
-            else ("subgroup" if col == subgroup else "feature")
-        )
-        profiles.append(
-            ColumnProfile(
-                name=str(col),
-                kind=kinds[str(col)],
-                role=role,
-                dtype=str(s.dtype),
-                nunique=int(s.nunique(dropna=True)),
-                null_count=null_cnt,
-                null_pct=float(null_cnt / n_rows),
-            )
-        )
-    return tuple(profiles)
-
-
 def infer_schema(
     df: pd.DataFrame,
     target_column: str | None = None,
     max_categorical_nunique: int = 20,
     missing_tokens: frozenset[str] = DEFAULT_MISSING_TOKENS,
+    resolve_driver_ranks: bool = True,
 ) -> DatasetSchema:
-    kinds = {
-        str(col): _classify_column(
-            as_series(df, str(col)), max_categorical_nunique, missing_tokens
+    kinds: dict[str, str] = {}
+    nuniq_map: dict[str, int] = {}
+    null_map: dict[str, int] = {}
+    for col in df.columns:
+        name = str(col)
+        kind, nu, nc = _inspect_column(
+            as_series(df, name), max_categorical_nunique, missing_tokens
         )
-        for col in df.columns
-    }
-    target, target_kind = _select_target(df, kinds, target_column)
-    subgroup = _select_subgroup(df, kinds, target)
+        kinds[name], nuniq_map[name], null_map[name] = kind, nu, nc
+    target, target_kind = _select_target(df, kinds, nuniq_map, target_column)
+    subgroup = _select_subgroup(kinds, nuniq_map, target)
+    n_rows = max(1, len(df))
+    profiles = tuple(
+        ColumnProfile(
+            name=c,
+            kind=kinds[c],
+            role="target" if c == target else ("subgroup" if c == subgroup else "feature"),
+            dtype=str(as_series(df, c).dtype),
+            nunique=nuniq_map[c],
+            null_count=null_map[c],
+            null_pct=float(null_map[c] / n_rows),
+        )
+        for c in kinds
+    )
+    def by_kind(k: str) -> tuple[str, ...]:
+        return tuple(c for c, ck in kinds.items() if ck == k)
     schema = DatasetSchema(
-        numeric_continuous=tuple(
-            c for c, k in kinds.items() if k == "numeric_continuous"
-        ),
-        numeric_discrete=tuple(c for c, k in kinds.items() if k == "numeric_discrete"),
-        binary_flags=tuple(c for c, k in kinds.items() if k == "binary"),
-        categorical=tuple(c for c, k in kinds.items() if k == "categorical"),
-        datetime_columns=tuple(c for c, k in kinds.items() if k == "datetime"),
-        text_columns=tuple(c for c, k in kinds.items() if k == "text"),
-        unidentified_columns=tuple(c for c, k in kinds.items() if k == "unidentified"),
+        numeric_continuous=by_kind("numeric_continuous"),
+        numeric_discrete=by_kind("numeric_discrete"),
+        binary_flags=by_kind("binary"),
+        categorical=by_kind("categorical"),
+        datetime_columns=by_kind("datetime"),
+        text_columns=by_kind("text"),
+        unidentified_columns=by_kind("unidentified"),
         target_column=target,
         target_kind=target_kind,
         primary_driver=UNIDENTIFIED,
         secondary_driver=UNIDENTIFIED,
         primary_subgroup=subgroup,
-        profiles=cast(
-            tuple[ColumnProfile, ...], _build_profiles(df, kinds, target, subgroup)
-        ),
+        profiles=cast(tuple[ColumnProfile, ...], profiles),
     )
-    return resolve_drivers(df, schema)
+    return resolve_drivers(df, schema) if resolve_driver_ranks else schema

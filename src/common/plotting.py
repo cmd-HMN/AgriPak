@@ -114,18 +114,15 @@ def draw_heatmap(
     ax.set_yticklabels(y_labels)
     ax.set_title(title)
     if annot:
-        for i in range(matrix.shape[0]):
-            for j in range(matrix.shape[1]):
-                val = matrix[i, j]
-                if np.isfinite(val):
-                    ax.text(
-                        j,
-                        i,
-                        format(float(val), fmt),
-                        ha="center",
-                        va="center",
-                        fontsize=8,
-                    )
+        for i, j in np.argwhere(np.isfinite(matrix)):
+            ax.text(
+                int(j),
+                int(i),
+                format(float(matrix[i, j]), fmt),
+                ha="center",
+                va="center",
+                fontsize=8,
+            )
     return im
 
 
