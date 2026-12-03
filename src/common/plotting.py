@@ -33,13 +33,6 @@ class PlotArtifact:
     skip_reason: str = ""
 
 
-def save_figure(fig: Figure, path: Path) -> Path:
-    ensure_directory(path.parent)
-    fig.savefig(path, dpi=180, bbox_inches="tight")
-    plt.close(fig)
-    return path
-
-
 def skip_plot(spec: PlotSpec, reason: str) -> PlotArtifact:
     return PlotArtifact(
         plot_id=spec.plot_id,
@@ -52,7 +45,10 @@ def skip_plot(spec: PlotSpec, reason: str) -> PlotArtifact:
 
 
 def finish_plot(spec: PlotSpec, fig: Figure, output_dir: Path) -> PlotArtifact:
-    out_path = save_figure(fig, output_dir / spec.filename)
+    out_path = output_dir / spec.filename
+    ensure_directory(out_path.parent)
+    fig.savefig(out_path, dpi=180, bbox_inches="tight")
+    plt.close(fig)
     return PlotArtifact(
         plot_id=spec.plot_id,
         title=spec.title,

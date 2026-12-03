@@ -5,12 +5,7 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 
-from src.common.errors import (
-    EmptyDataError,
-    InvalidArgumentError,
-    MissingColumnError,
-    ReportWriteError,
-)
+from src.common.errors import EmptyDataError, ReportWriteError
 
 UNIDENTIFIED = "Unidentified"
 
@@ -107,27 +102,6 @@ def require_non_empty(df: pd.DataFrame, context: str = "dataset") -> pd.DataFram
     if df.empty or len(df.columns) == 0:
         raise EmptyDataError(f"{context} is empty.")
     return df
-
-
-def require_columns(df: pd.DataFrame, columns: list[str] | tuple[str, ...]) -> None:
-    missing = [col for col in columns if col not in df.columns]
-    if missing:
-        raise MissingColumnError(
-            f"Required columns missing from dataset: {', '.join(missing)}"
-        )
-
-
-def validate_min_int(value: int, min_value: int, name: str) -> int:
-    if int(value) < int(min_value):
-        raise InvalidArgumentError(f"{name} must be >= {min_value}, got {value}.")
-    return int(value)
-
-
-def validate_unit_interval(value: float, name: str) -> float:
-    numeric = float(value)
-    if not 0.0 <= numeric <= 1.0:
-        raise InvalidArgumentError(f"{name} must be in [0.0, 1.0], got {value}.")
-    return numeric
 
 
 def ensure_not_overwriting_input(

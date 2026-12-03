@@ -83,14 +83,6 @@ def apply_to_columns(
     return out
 
 
-def is_text_series(series: pd.Series) -> bool:
-    return (
-        pd.api.types.is_object_dtype(series.dtype)
-        or pd.api.types.is_string_dtype(series.dtype)
-        or isinstance(series.dtype, pd.CategoricalDtype)
-    )
-
-
 def series_to_text(
     series: pd.Series,
     missing_tokens: frozenset[str] = DEFAULT_MISSING_TOKENS,
@@ -247,10 +239,6 @@ def resolve_drivers(df: pd.DataFrame, schema: DatasetSchema) -> DatasetSchema:
 def get_drivers(schema: DatasetSchema, df: pd.DataFrame | None = None) -> list[str]:
     drivers = [schema.primary_driver, schema.secondary_driver]
     return [col for col in drivers if is_identified(col, df)]
-
-
-def extract_target_series(df: pd.DataFrame, target_column: str) -> pd.Series:
-    return series_to_float(as_series(df, target_column))
 
 
 def extract_binary_target(

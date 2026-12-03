@@ -13,27 +13,6 @@ from src.common.io import write_text_file
 from src.common.validation import is_missing_scalar
 
 
-def format_float(value: Any, digits: int = 3, default: str = "N/A") -> str:
-    if is_missing_scalar(value):
-        return default
-    try:
-        numeric = float(value)
-    except (TypeError, ValueError):
-        return default
-    if math.isinf(numeric):
-        return str(numeric)
-    return f"{numeric:.{digits}f}"
-
-
-def format_pct(value: Any, digits: int = 2, scale: float = 100.0) -> str:
-    if is_missing_scalar(value):
-        return "N/A"
-    try:
-        return f"{float(value) * scale:.{digits}f}%"
-    except (TypeError, ValueError):
-        return "N/A"
-
-
 def _format_cell(value: object, float_digits: int) -> str:
     if is_missing_scalar(value):
         return ""
@@ -127,10 +106,9 @@ def render_exit_code_table() -> str:
     return dataframe_to_markdown(df)
 
 
-FRAGMENTS_DIR = Path("src/assets/fragments")
-DATA_FRAGMENT_PATH = FRAGMENTS_DIR / "data.md"
-PREPROCESS_FRAGMENT_PATH = FRAGMENTS_DIR / "preprocess.md"
-MODEL_FRAGMENT_PATH = FRAGMENTS_DIR / "model.md"
+_FRAGMENTS_DIR = Path("src/assets/fragments")
+DATA_FRAGMENT_PATH = _FRAGMENTS_DIR / "data.md"
+PREPROCESS_FRAGMENT_PATH = _FRAGMENTS_DIR / "preprocess.md"
 COMBINED_REPORT_PATH = Path("src/data/README.md")
 
 

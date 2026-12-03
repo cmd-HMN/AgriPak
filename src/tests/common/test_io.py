@@ -6,34 +6,24 @@ import pytest
 from src.common.errors import (
     EmptyDataError,
     InputNotFoundError,
+    InvalidArgumentError,
     MalformedDataError,
 )
 from src.common.io import (
     ensure_directory,
     load_dataset,
-    load_raw_text,
     save_dataframe,
     write_text_file,
 )
 
 
-@pytest.mark.parametrize("ext", ["csv", "tsv", "json", "parquet"])
-def test_roundtrip_formats(tmp_path: Path, clean_df: pd.DataFrame, ext: str) -> None:
-    if ext == "parquet":
-        pytest.importorskip("pyarrow")
-    out_file = tmp_path / f"sample.{ext}"
+def test_roundtrip_csv(tmp_path: Path, clean_df: pd.DataFrame) -> None:
+    out_file = tmp_path / "sample.csv"
     saved = save_dataframe(clean_df, out_file)
     assert saved == out_file
     loaded = load_dataset(out_file)
     assert loaded.shape == clean_df.shape
     assert list(loaded.columns) == list(clean_df.columns)
-
-
-def test_load_raw_text_preserves_strings(tmp_path: Path) -> None:
-    csv_file = tmp_path / "raw.csv"
-    csv_file.write_text("code,val\n001,10\n", encoding="utf-8")
-    df = load_raw_text(csv_file)
-    assert df.loc[0, "code"] == "001"
 
 
 def test_load_directory_combines_parts(
@@ -43,7 +33,7 @@ def test_load_directory_combines_parts(
     assert len(loaded) == len(clean_df)
 
 
-def test_io_errors(tmp_path: Path) -> None:
+def test_io_errors(tmp_path: Path, clean_df: pd.DataFrame) -> None:
     with pytest.raises(InputNotFoundError):
         load_dataset(tmp_path / "does_not_exist.csv")
     empty_file = tmp_path / "empty.csv"
@@ -54,6 +44,8 @@ def test_io_errors(tmp_path: Path) -> None:
     bad_ext.write_text("hello", encoding="utf-8")
     with pytest.raises(MalformedDataError):
         load_dataset(bad_ext)
+    with pytest.raises(InvalidArgumentError):
+        save_dataframe(clean_df, tmp_path / "out.parquet")
 
 
 def test_ensure_directory_and_write_text_file(tmp_path: Path) -> None:
