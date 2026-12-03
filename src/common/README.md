@@ -18,7 +18,7 @@
 
 ---
 
-AgriPak Common provides the shared foundation used across `src.data` and `src.preprocess`:
+AgriPak Common provides the shared foundation used across `src.data`, `src.preprocess`, and `src.model`:
 
 - Schema-agnostic column inference with `Unidentified` fallbacks, CSV dataset IO (`.csv`), boundary validation, and centralized typed errors.
 - Shared Rich/argparse CLI harness, headless matplotlib plotting helpers, Markdown table renderers, and combined report assembly.
@@ -43,6 +43,7 @@ schema = infer_schema(df)
 Merge the `src.data` and `src.preprocess` report fragments into the combined report:
 
 ```bash
+uv run agripak report
 python -m src.common.report --data-fragment src/assets/fragments/data.md --preprocess-fragment src/assets/fragments/preprocess.md --output src/data/README.md
 ```
 

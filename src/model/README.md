@@ -15,7 +15,7 @@
 | `plot` | Generate CV, CV-vs-test, and confusion matrix PNG charts into `--assets` |
 | `report` | Generate charts, CSV/MD results, `src/model/README.md`, and `src/assets/fragments/model.md` |
 | `baseline` | Train Logistic Regression baseline on `train.csv` and report holdout test metrics |
-| `help` | Print Rich CLI help panel and options |
+| `help` | Print CLI help and options |
 
 ## Model Comparison Overview
 

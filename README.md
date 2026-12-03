@@ -6,7 +6,7 @@
 
 [![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Tests: 72 passing](https://img.shields.io/badge/tests-72%20passing-brightgreen.svg)](#testing)
+[![Tests: 75 passing](https://img.shields.io/badge/tests-75%20passing-brightgreen.svg)](#testing)
 [![Pyright: 0 errors](https://img.shields.io/badge/pyright-0%20errors-brightgreen.svg)](#testing)
 
 **[More About AgriPak](#more-about-agripak)** |
@@ -132,7 +132,7 @@ uv run agripak report
 | `analyze` | Run statistical EDA and leakage check |
 | `plot` | Generate 14 EDA PNG charts into `--assets` (`src/assets`) |
 | `report` | Generate charts, `src/assets/fragments/data.md`, and assemble `src/data/README.md` |
-| `help` | Print Rich CLI help panel |
+| `help` | Print CLI help and options |
 
 ### `src.preprocess`
 
@@ -147,7 +147,7 @@ uv run agripak report
 | `evaluate` | Run 5-fold Stratified K-Fold CV ROC-AUC benchmarks and ablation |
 | `plot` | Generate 4 preprocessing PNG charts into `--assets` (`src/assets`) |
 | `report` | Generate charts, `src/preprocess/README.md`, fragment, and assemble combined report |
-| `help` | Print Rich CLI help panel |
+| `help` | Print CLI help and options |
 
 ### `src.model`
 
@@ -158,7 +158,7 @@ uv run agripak report
 | `plot` | Generate CV, CV-vs-test, and confusion matrix PNG charts into `--assets` (`src/assets`) |
 | `report` | Generate charts, CSV/MD results, `src/model/README.md`, and `src/assets/fragments/model.md` |
 | `baseline` | Train Logistic Regression on `train.csv` and report Accuracy, Precision, Recall, F1, ROC-AUC |
-| `help` | Print Rich CLI help panel |
+| `help` | Print CLI help and options |
 
 ### `src.common.report`
 
@@ -196,8 +196,8 @@ uv run python -m pytest src/tests -v
 Static type check and lint:
 
 ```bash
-uvx pyright --pythonpath .venv/bin/python src/common src/data src/preprocess src/model src/tests
-uvx ruff check src/common src/data src/preprocess src/model src/tests
+uvx pyright --pythonpath .venv/bin/python src/agripak src/common src/data src/preprocess src/model src/tests
+uvx ruff check src/agripak src/common src/data src/preprocess src/model src/tests
 ```
 
 ---
