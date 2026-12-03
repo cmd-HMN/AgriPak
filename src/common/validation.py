@@ -44,15 +44,6 @@ def to_float(value: Any, default: float = 0.0) -> float:
         return default
 
 
-def to_int(value: Any, default: int = 0) -> int:
-    if is_missing_scalar(value):
-        return default
-    try:
-        return int(value)
-    except (TypeError, ValueError, OverflowError):
-        return default
-
-
 def is_missing_scalar(value: object) -> bool:
     if value is None:
         return True
@@ -65,18 +56,6 @@ def is_missing_scalar(value: object) -> bool:
     return bool(result) if isinstance(result, (bool, np.bool_)) else False
 
 
-def normalize_label(
-    value: object,
-    missing_tokens: frozenset[str] = DEFAULT_MISSING_TOKENS,
-) -> str:
-    if is_missing_scalar(value):
-        return UNIDENTIFIED
-    cleaned = " ".join(str(value).strip().split())
-    if not cleaned or cleaned.lower() in missing_tokens:
-        return UNIDENTIFIED
-    return cleaned
-
-
 def is_identified(name: str | None, df: pd.DataFrame | None = None) -> bool:
     if name is None:
         return False
@@ -84,18 +63,6 @@ def is_identified(name: str | None, df: pd.DataFrame | None = None) -> bool:
     if not cleaned or cleaned == UNIDENTIFIED:
         return False
     return cleaned in df.columns if df is not None else True
-
-
-def compute_min_subgroup_size(
-    row_count: int,
-    min_floor: int = 20,
-    fraction: float = 0.01,
-) -> int:
-    floor_val = max(1, int(min_floor))
-    if row_count <= 0:
-        return floor_val
-    scaled = int(math.ceil(float(row_count) * max(0.0, float(fraction))))
-    return max(floor_val, scaled)
 
 
 def require_non_empty(df: pd.DataFrame, context: str = "dataset") -> pd.DataFrame:

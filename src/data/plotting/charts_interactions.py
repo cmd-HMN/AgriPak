@@ -12,12 +12,11 @@ from matplotlib.axes import Axes
 from src.common.schema import (
     UNIDENTIFIED,
     DatasetSchema,
-    get_drivers,
     is_identified,
     resolve_drivers,
 )
 from src.common.plotting import PlotArtifact, qcut_series
-from src.data.analysis import CombinationResult
+from src.data.analysis import CombinationResult, get_drivers
 from src.data.plotting.chart_helpers import (
     _barh,
     _baseline,

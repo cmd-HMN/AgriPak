@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -15,11 +16,31 @@ from src.common.validation import (
     UNIDENTIFIED,
     as_series,
     is_identified,
-    normalize_label,
+    is_missing_scalar,
     to_float,
-    to_int,
     to_numeric_series,
 )
+
+
+def to_int(value: Any, default: int = 0) -> int:
+    if is_missing_scalar(value):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def normalize_label(
+    value: object,
+    missing_tokens: frozenset[str] = DEFAULT_MISSING_TOKENS,
+) -> str:
+    if is_missing_scalar(value):
+        return UNIDENTIFIED
+    cleaned = " ".join(str(value).strip().split())
+    if not cleaned or cleaned.lower() in missing_tokens:
+        return UNIDENTIFIED
+    return cleaned
 
 
 @dataclass

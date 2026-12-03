@@ -1,6 +1,7 @@
 import pandas as pd
 
-from src.data.cleaning import clean_dataset
+from src.common.validation import UNIDENTIFIED
+from src.data.cleaning import clean_dataset, normalize_label
 
 
 def test_clean_dataset_deduplicates_and_normalizes() -> None:
@@ -16,3 +17,10 @@ def test_clean_dataset_deduplicates_and_normalizes() -> None:
     assert len(res.data) < len(raw)
     assert "wheat" in res.data["  Crop "].tolist()
     assert not res.audit.to_dataframe().empty
+
+
+def test_normalize_label() -> None:
+    assert normalize_label("  wheat_grain  ") == "wheat_grain"
+    assert normalize_label("rice-paddy") == "rice-paddy"
+    assert normalize_label(None) == UNIDENTIFIED
+    assert normalize_label("") == UNIDENTIFIED

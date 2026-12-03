@@ -236,11 +236,6 @@ def resolve_drivers(df: pd.DataFrame, schema: DatasetSchema) -> DatasetSchema:
     return replace(schema, primary_driver=primary, secondary_driver=secondary)
 
 
-def get_drivers(schema: DatasetSchema, df: pd.DataFrame | None = None) -> list[str]:
-    drivers = [schema.primary_driver, schema.secondary_driver]
-    return [col for col in drivers if is_identified(col, df)]
-
-
 def extract_binary_target(
     df: pd.DataFrame,
     target_column: str,

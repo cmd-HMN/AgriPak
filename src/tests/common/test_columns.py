@@ -1,12 +1,11 @@
 import pandas as pd
 
-from src.common.validation import UNIDENTIFIED
 from src.common.schema import (
     apply_to_columns,
-    get_drivers,
     infer_schema,
     resolve_drivers,
 )
+from src.common.validation import UNIDENTIFIED
 
 
 def test_infer_schema_on_clean_df(clean_df: pd.DataFrame) -> None:
@@ -20,8 +19,7 @@ def test_resolve_drivers_identifies_target_and_subgroup(clean_df: pd.DataFrame) 
     schema = resolve_drivers(clean_df, infer_schema(clean_df))
     assert schema.target_column != UNIDENTIFIED
     assert schema.primary_subgroup != UNIDENTIFIED
-    drivers = get_drivers(schema, clean_df)
-    assert len(drivers) >= 1
+    assert schema.primary_driver != UNIDENTIFIED
 
 
 def test_infer_schema_unidentified_fallbacks(unidentified_df: pd.DataFrame) -> None:

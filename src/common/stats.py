@@ -29,41 +29,6 @@ def compute_cramers_v(left: pd.Series, right: pd.Series) -> float:
     return compute_cramers_v_with_pvalue(left, right)[0]
 
 
-def _numeric_shape_row(col: str, vals: pd.Series) -> dict[str, object]:
-    q1 = float(vals.quantile(0.25))
-    q3 = float(vals.quantile(0.75))
-    iqr = q3 - q1
-    lower = q1 - 1.5 * iqr
-    upper = q3 + 1.5 * iqr
-    outliers = int(((vals < lower) | (vals > upper)).sum())
-    return {
-        "column": col,
-        "count": len(vals),
-        "mean": float(vals.mean()),
-        "std": to_float(vals.std(ddof=1), 0.0) if len(vals) > 1 else 0.0,
-        "median": to_float(vals.median(), 0.0),
-        "iqr": iqr,
-        "min": float(vals.min()),
-        "max": float(vals.max()),
-        "skewness": to_float(vals.skew(), 0.0) if len(vals) > 2 else 0.0,
-        "kurtosis": to_float(vals.kurt(), 0.0) if len(vals) > 3 else 0.0,
-        "outlier_count": outliers,
-        "outlier_pct": float(outliers / len(vals)) * 100.0,
-    }
-
-
-def compute_numeric_shape_metrics(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
-    rows: list[dict[str, object]] = []
-    for col in cols:
-        if col not in df.columns:
-            continue
-        vals = to_numeric_series(as_series(df, col)).dropna()
-        if vals.empty:
-            continue
-        rows.append(_numeric_shape_row(col, vals))
-    return pd.DataFrame(rows)
-
-
 def compute_spearman_with_target(
     df: pd.DataFrame,
     cols: list[str],
