@@ -5,7 +5,7 @@ import pandas as pd
 
 from src.data.analysis import run_full_analysis
 from src.data.cleaning import clean_dataset
-from src.data.plotting import generate_all_plots
+from src.data.plots_interactions import generate_all_plots
 from src.data.report import build_data_fragment
 
 

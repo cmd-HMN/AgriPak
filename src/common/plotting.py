@@ -78,15 +78,6 @@ def create_grid(
     return fig, flat[:n_panels]
 
 
-def draw_baseline(
-    ax: Axes, value: float, label: str = "Baseline", horizontal: bool = False
-) -> None:
-    if horizontal:
-        ax.axhline(value, color="#475569", linestyle="--", linewidth=1.2, label=label)
-    else:
-        ax.axvline(value, color="#475569", linestyle="--", linewidth=1.2, label=label)
-
-
 def draw_barh(
     ax: Axes,
     labels: Sequence[str],
