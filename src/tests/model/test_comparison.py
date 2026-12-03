@@ -11,11 +11,11 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
 
 from src.common.errors import InvalidArgumentError, TransformError
+from src.model.baseline import build_preprocessor
 from src.model.charts import generate_model_plots
+from src.model.cli import main as model_cli_main
 from src.model.comparison import (
     ModelSpec,
-    build_model_pipelines,
-    build_preprocessor,
     default_model_specs,
     format_comparison_markdown,
     run_model_comparison,
@@ -24,7 +24,8 @@ from src.model.comparison import (
 from src.model.report import generate_model_reports
 
 
-def _make_splits() -> tuple[pd.DataFrame, pd.DataFrame]:
+@pytest.fixture(scope="module")
+def splits_pair() -> tuple[pd.DataFrame, pd.DataFrame]:
     rng = np.random.default_rng(42)
     rows: list[dict[str, object]] = []
     for idx in range(150):
@@ -61,13 +62,11 @@ def _fast_specs() -> tuple[ModelSpec, ...]:
     return (
         ModelSpec(
             name="Logistic Regression",
-            family="Linear",
             scale_numeric=True,
             estimator=LogisticRegression(max_iter=500, random_state=42),
         ),
         ModelSpec(
             name="Decision Tree",
-            family="Single Tree",
             scale_numeric=False,
             estimator=DecisionTreeClassifier(random_state=42),
         ),
@@ -85,14 +84,14 @@ def test_registry_scales_only_where_needed() -> None:
     assert by_name["Random Forest"].scale_numeric is False
     assert by_name["Gradient Boosting"].scale_numeric is False
 
-    pipes = build_model_pipelines(["rainfall_mm"], ["crop"], random_state=42)
-    assert len(pipes) == 6
     with pytest.raises(TransformError):
         build_preprocessor([], [], scale_numeric=True)
 
 
-def test_run_comparison_outputs_plots_and_reports(tmp_path: Path) -> None:
-    train_df, test_df = _make_splits()
+def test_run_comparison_outputs_plots_and_reports(
+    tmp_path: Path, splits_pair: tuple[pd.DataFrame, pd.DataFrame]
+) -> None:
+    train_df, test_df = splits_pair
     seen: list[str] = []
     bundle = run_model_comparison(
         train_df,
@@ -138,8 +137,10 @@ def test_run_comparison_outputs_plots_and_reports(tmp_path: Path) -> None:
     assert "selected_model_confusion_matrix.png" in readme_text
 
 
-def test_comparison_validation_errors() -> None:
-    train_df, test_df = _make_splits()
+def test_comparison_validation_errors(
+    splits_pair: tuple[pd.DataFrame, pd.DataFrame],
+) -> None:
+    train_df, test_df = splits_pair
     with pytest.raises(InvalidArgumentError):
         run_model_comparison(train_df, test_df, n_splits=1, specs=_fast_specs())
     bad_train = train_df.copy()
@@ -154,20 +155,25 @@ def test_comparison_validation_errors() -> None:
         )
 
 
-def test_model_cli_run_and_missing_dir(tmp_path: Path) -> None:
-    train_df, test_df = _make_splits()
+def test_model_cli_run_and_missing_dir(
+    tmp_path: Path,
+    splits_pair: tuple[pd.DataFrame, pd.DataFrame],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    train_df, test_df = splits_pair
     splits_dir = tmp_path / "splits"
     splits_dir.mkdir(parents=True)
     train_df.to_csv(splits_dir / "train.csv", index=False)
     test_df.to_csv(splits_dir / "test.csv", index=False)
     out_dir = tmp_path / "model_out"
     assets_dir = out_dir / "assets"
+    log_dir = tmp_path / "log"
+    monkeypatch.setattr(
+        "src.model.comparison.default_model_specs", lambda random_state=42: _fast_specs()
+    )
 
-    proc = subprocess.run(
+    rc = model_cli_main(
         [
-            sys.executable,
-            "-m",
-            "src.model",
             "run",
             "--input",
             str(splits_dir),
@@ -177,29 +183,26 @@ def test_model_cli_run_and_missing_dir(tmp_path: Path) -> None:
             str(assets_dir),
             "--cv-splits",
             "3",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
+            "--log-dir",
+            str(log_dir),
+        ]
     )
-    assert proc.returncode == 0, proc.stderr
+    assert rc == 0
     assert (out_dir / "README.md").is_file()
     assert (assets_dir / "fragments" / "model.md").is_file()
     assert (assets_dir / "model_comparison.csv").is_file()
     assert (assets_dir / "model_comparison.md").is_file()
     assert (assets_dir / "cv_metrics_comparison.png").is_file()
 
-    missing = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "src.model",
-            "compare",
-            "--input",
-            str(tmp_path / "missing_splits"),
-        ],
+    missing_rc = model_cli_main(
+        ["compare", "--input", str(tmp_path / "missing_splits"), "--log-dir", str(log_dir)]
+    )
+    assert missing_rc == 3
+
+    help_proc = subprocess.run(
+        [sys.executable, "-m", "src.model", "help"],
         capture_output=True,
         text=True,
         check=False,
     )
-    assert missing.returncode == 3
+    assert help_proc.returncode == 0

@@ -10,16 +10,17 @@ from src.common.validation import as_series, to_float, to_numeric_series
 def compute_cramers_v_with_pvalue(
     left: pd.Series, right: pd.Series
 ) -> tuple[float, float]:
-    table = pd.crosstab(left.astype(str), right.astype(str))
-    if table.shape[0] < 2 or table.shape[1] < 2:
+    if not left.index.equals(right.index):
+        right = right.reindex(left.index)
+    l_codes, l_uniques = pd.factorize(left.astype(str), sort=False)
+    r_codes, r_uniques = pd.factorize(right.astype(str), sort=False)
+    n_l, n_r = len(l_uniques), len(r_uniques)
+    if n_l < 2 or n_r < 2 or len(l_codes) == 0:
         return 0.0, 1.0
-    n = float(table.to_numpy().sum())
-    if n <= 0.0:
-        return 0.0, 1.0
+    table = np.bincount(l_codes * n_r + r_codes, minlength=n_l * n_r).reshape(n_l, n_r)
     chi2_res = stats.chi2_contingency(table, correction=False)
-    chi2 = to_float(chi2_res[0], 0.0)
-    pval = to_float(chi2_res[1], 1.0)
-    denom = n * float(min(table.shape[0] - 1, table.shape[1] - 1))
+    chi2, pval = to_float(chi2_res[0], 0.0), to_float(chi2_res[1], 1.0)
+    denom = float(len(l_codes)) * float(min(n_l - 1, n_r - 1))
     if denom <= 0.0:
         return 0.0, 1.0
     return min(1.0, float(math.sqrt(max(0.0, chi2 / denom)))), pval
@@ -34,32 +35,36 @@ def compute_spearman_with_target(
     cols: list[str],
     target_series: pd.Series,
 ) -> pd.DataFrame:
+    aligned = (
+        target_series
+        if df.index.equals(target_series.index)
+        else target_series.reindex(df.index)
+    )
+    y_arr = to_numeric_series(aligned).to_numpy(dtype=float)
+    y_ok = np.isfinite(y_arr)
     rows: list[dict[str, object]] = []
     for col in cols:
         if col not in df.columns:
             continue
-        pair = pd.DataFrame(
-            {
-                "x": to_numeric_series(as_series(df, col)),
-                "y": to_numeric_series(target_series),
-            }
-        ).dropna()
-        sx = as_series(pair, "x")
-        sy = as_series(pair, "y")
-        if len(pair) < 3 or int(sx.nunique()) < 2 or int(sy.nunique()) < 2:
+        x_arr = to_numeric_series(as_series(df, col)).to_numpy(dtype=float)
+        mask = y_ok & np.isfinite(x_arr)
+        n = int(mask.sum())
+        if n < 3:
             continue
-        res = stats.spearmanr(sx.to_numpy(), sy.to_numpy())
+        xv, yv = x_arr[mask], y_arr[mask]
+        if xv.min() == xv.max() or yv.min() == yv.max():
+            continue
+        res = stats.spearmanr(xv, yv)
         rho = to_float(res[0], float("nan"))
-        pval = to_float(res[1], 1.0)
-        if np.isnan(rho):
+        if math.isnan(rho):
             continue
         rows.append(
             {
                 "column": col,
-                "n": len(pair),
+                "n": n,
                 "spearman_rho": rho,
                 "abs_spearman": abs(rho),
-                "p_value": pval,
+                "p_value": to_float(res[1], 1.0),
             }
         )
     if not rows:

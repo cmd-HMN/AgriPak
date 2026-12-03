@@ -17,11 +17,10 @@ from src.preprocess.pipeline import PreprocessBundle
 
 
 def _render_overview_section(
-    bundle: PreprocessBundle, plots: list[PlotArtifact], asset_prefix: str
+    bundle: PreprocessBundle, plot_map: dict[str, PlotArtifact], asset_prefix: str
 ) -> list[str]:
     eng = bundle.engineered
     driver = eng.primary_driver or UNIDENTIFIED
-    plot_map = {art.plot_id: art for art in plots}
     lines = [
         "## Preprocessing & Feature Engineering",
         "",
@@ -38,18 +37,11 @@ def _render_overview_section(
         f"4. `{eng.driver_x_sum_col}`: Interaction `{driver} * {eng.signal_sum_col}`, scaling driver magnitude by active flag count.",
         "",
     ]
-    for pid in (
-        "engineered_features",
-        "signal_sum_risk",
-        "driver_by_signal_curves",
-    ):
+    for pid in ("engineered_features", "signal_sum_risk", "driver_by_signal_curves"):
         if pid in plot_map:
             lines.extend(
                 render_plot_markdown(
-                    plot_map,
-                    plot_id=pid,
-                    fallback_title=pid,
-                    asset_prefix=asset_prefix,
+                    plot_map, plot_id=pid, fallback_title=pid, asset_prefix=asset_prefix
                 )
             )
     return lines
@@ -71,7 +63,7 @@ def _render_selection_section(bundle: PreprocessBundle) -> list[str]:
 
 
 def _render_evaluation_section(
-    bundle: PreprocessBundle, plots: list[PlotArtifact], asset_prefix: str
+    bundle: PreprocessBundle, plot_map: dict[str, PlotArtifact], asset_prefix: str
 ) -> list[str]:
     ev = bundle.evaluation
     lines = [
@@ -82,7 +74,6 @@ def _render_evaluation_section(
         "",
     ]
     append_markdown_table(lines, "Cross-Validation Results", ev.cv_table)
-    plot_map = {art.plot_id: art for art in plots}
     if "cv_model_comparison" in plot_map:
         lines.extend(
             render_plot_markdown(
@@ -98,58 +89,50 @@ def _render_evaluation_section(
 def render_preprocess_sections(
     bundle: PreprocessBundle, plots: list[PlotArtifact], asset_prefix: str
 ) -> str:
-    sections: list[str] = []
-    sections.extend(_render_overview_section(bundle, plots, asset_prefix))
-    sections.extend(_render_selection_section(bundle))
-    sections.extend(_render_evaluation_section(bundle, plots, asset_prefix))
+    plot_map = {art.plot_id: art for art in plots}
+    sections = [
+        *_render_overview_section(bundle, plot_map, asset_prefix),
+        *_render_selection_section(bundle),
+        *_render_evaluation_section(bundle, plot_map, asset_prefix),
+    ]
     return "\n".join(sections).strip() + "\n"
 
 
-def build_preprocess_fragment(
-    bundle: PreprocessBundle,
-    plots: list[PlotArtifact],
-    asset_prefix: str,
-    readme_link: str = "../preprocess/README.md",
-) -> str:
-    body = render_preprocess_sections(bundle, plots, asset_prefix)
-    return f"{body}\n---\n\nFull preprocessing documentation: [`src/preprocess/README.md`]({readme_link})\n"
-
-
-def _readme_header(combined_report_link: str, root_readme_link: str) -> list[str]:
-    return [
-        '<div align="center">',
-        "",
-        "# AgriPak Preprocessing & Feature Engineering",
-        "",
-        f"[Root]({root_readme_link}) · [Data]({combined_report_link}) · **Preprocess** · [Model](../model/README.md) · [Common](../common/README.md)",
-        "",
-        "</div>",
-        "",
-        "## Pipeline Order",
-        "",
-        "1. `infer_schema` (dynamic column/target/driver detection)",
-        "2. `engineer_features` (binary signal sum, driver deficit, interactions)",
-        "3. `select_features` (Spearman & Cramer's V filtering)",
-        "4. `encode_categorical_columns` & `scale_numeric_columns`",
-        "5. `evaluate_feature_sets` (5-fold StratifiedKFold ROC-AUC + ablation)",
-        "",
-    ]
-
-
-def _readme_footer() -> list[str]:
-    lines = [
-        "## Run",
-        "",
-        "```bash",
-        "uv run python -m src.preprocess run --input data/raw --output src/preprocess --assets src/assets",
-        "uv run python -m src.preprocess evaluate --input data/raw",
-        "uv run python -m src.preprocess plot --input data/raw --assets src/assets",
-        "```",
-        "",
-    ]
-    lines.append(render_exit_code_table())
-    lines.extend(
+def _readme_header() -> str:
+    return "\n".join(
         [
+            '<div align="center">',
+            "",
+            "# AgriPak Preprocessing & Feature Engineering",
+            "",
+            "[Root](../../README.md) · [Data](../data/README.md) · **Preprocess** · [Model](../model/README.md) · [Common](../common/README.md)",
+            "",
+            "</div>",
+            "",
+            "## Pipeline Order",
+            "",
+            "1. `infer_schema` (dynamic column/target/driver detection)",
+            "2. `engineer_features` (binary signal sum, driver deficit, interactions)",
+            "3. `select_features` (Spearman & Cramer's V filtering)",
+            "4. `encode_categorical_columns` & `scale_numeric_columns`",
+            "5. `evaluate_feature_sets` (5-fold StratifiedKFold ROC-AUC + ablation)",
+            "",
+        ]
+    )
+
+
+def _readme_footer() -> str:
+    return "\n".join(
+        [
+            "## Run",
+            "",
+            "```bash",
+            "uv run python -m src.preprocess run --input data/raw --output src/preprocess --assets src/assets",
+            "uv run python -m src.preprocess evaluate --input data/raw",
+            "uv run python -m src.preprocess plot --input data/raw --assets src/assets",
+            "```",
+            "",
+            render_exit_code_table(),
             "",
             "## License",
             "",
@@ -157,20 +140,6 @@ def _readme_footer() -> list[str]:
             "",
         ]
     )
-    return lines
-
-
-def build_preprocess_readme(
-    bundle: PreprocessBundle,
-    plots: list[PlotArtifact],
-    asset_prefix: str,
-    combined_report_link: str = "../data/README.md",
-    root_readme_link: str = "../../README.md",
-) -> str:
-    header = "\n".join(_readme_header(combined_report_link, root_readme_link))
-    body = render_preprocess_sections(bundle, plots, asset_prefix)
-    footer = "\n".join(_readme_footer())
-    return f"{header}\n{body}\n{footer}"
 
 
 def generate_preprocess_reports(
@@ -179,28 +148,30 @@ def generate_preprocess_reports(
     output_dir: Path,
     asset_prefix: str,
     combined_report_path: Path | None = COMBINED_REPORT_PATH,
-    fragment_path: Path | None = None,
 ) -> tuple[Path, Path]:
     ensure_directory(output_dir)
     readme_path = output_dir / "README.md"
     target_fragment = (
-        fragment_path
-        if fragment_path is not None
-        else (
-            PREPROCESS_FRAGMENT_PATH
-            if combined_report_path is not None
-            else output_dir / "fragments" / "preprocess.md"
-        )
+        PREPROCESS_FRAGMENT_PATH
+        if combined_report_path is not None
+        else output_dir / "fragments" / "preprocess.md"
     )
     fragment_asset_prefix = (
         relative_asset_prefix(output_dir / asset_prefix, combined_report_path.parent)
         if combined_report_path is not None
         else asset_prefix
     )
-    readme_text = build_preprocess_readme(bundle, plots, asset_prefix)
-    fragment_text = build_preprocess_fragment(bundle, plots, fragment_asset_prefix)
-    write_text_file(readme_text, readme_path)
-    write_fragment(fragment_text, target_fragment)
+    body = render_preprocess_sections(bundle, plots, asset_prefix)
+    frag_body = (
+        body
+        if fragment_asset_prefix == asset_prefix
+        else render_preprocess_sections(bundle, plots, fragment_asset_prefix)
+    )
+    write_text_file(f"{_readme_header()}\n{body}\n{_readme_footer()}", readme_path)
+    write_fragment(
+        f"{frag_body}\n---\n\nFull preprocessing documentation: [`src/preprocess/README.md`](../preprocess/README.md)\n",
+        target_fragment,
+    )
     if combined_report_path is not None:
         assemble_combined_report(
             output_path=combined_report_path, preprocess_fragment_path=target_fragment

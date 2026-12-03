@@ -1,11 +1,10 @@
-import subprocess
-import sys
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
 from src.common.errors import InvalidArgumentError, TransformError
+from src.preprocess.cli import main as prep_cli_main
 from src.preprocess.splitting import save_train_test_split, split_train_test
 
 
@@ -37,11 +36,8 @@ def test_save_train_test_split_and_cli(
     assert res.test_path is not None and res.test_path.is_file()
 
     cli_out = tmp_path / "cli_splits"
-    proc = subprocess.run(
+    rc = prep_cli_main(
         [
-            sys.executable,
-            "-m",
-            "src.preprocess",
             "split",
             "--input",
             str(prep_csv_path),
@@ -51,11 +47,10 @@ def test_save_train_test_split_and_cli(
             "42",
             "--test-size",
             "0.2",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
+            "--log-dir",
+            str(tmp_path / "log"),
+        ]
     )
-    assert proc.returncode == 0
+    assert rc == 0
     assert (cli_out / "train.csv").is_file()
     assert (cli_out / "test.csv").is_file()

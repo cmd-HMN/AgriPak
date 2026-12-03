@@ -1,23 +1,19 @@
 import re
 from pathlib import Path
 
-import pandas as pd
-
 from src.preprocess.charts import generate_preprocess_plots
-from src.preprocess.pipeline import run_preprocess_pipeline
+from src.preprocess.pipeline import PreprocessBundle
 from src.preprocess.report import generate_preprocess_reports
 
 
 def test_preprocess_report_single_source_of_truth(
-    tmp_path: Path, prep_df: pd.DataFrame
+    tmp_path: Path, prep_bundle: PreprocessBundle
 ) -> None:
-    df = pd.concat([prep_df, prep_df], ignore_index=True)
-    result = run_preprocess_pipeline(df, n_splits=3)
     prep_dir = tmp_path / "preprocess"
     assets_dir = prep_dir / "assets"
-    artifacts = generate_preprocess_plots(result, assets_dir)
+    artifacts = generate_preprocess_plots(prep_bundle, assets_dir)
     readme_path, frag_path = generate_preprocess_reports(
-        bundle=result,
+        bundle=prep_bundle,
         plots=artifacts,
         output_dir=prep_dir,
         asset_prefix="assets",

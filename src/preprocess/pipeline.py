@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -154,15 +155,19 @@ def scale_numeric_columns(
     df: pd.DataFrame, columns: list[str], method: str = "standard"
 ) -> ScalingResult:
     require_non_empty(df, "df")
-    build_numeric_scaler(method)
-    cols = [c for c in columns if c in df.columns]
     key = method.strip().lower()
+    if key not in _SCALERS:
+        raise TransformError(
+            f"Unsupported scaling method: {method}. Available: {sorted(_SCALERS)}"
+        )
+    cols = [c for c in columns if c in df.columns]
     if not cols:
         return ScalingResult(df.copy(), [], [], key, {}, {})
     zero_var: list[str] = []
     means: dict[str, float] = {}
     stds: dict[str, float] = {}
     out = df.copy()
+    scaler_cls = _SCALERS[key]
     for col in cols:
         numeric = to_numeric_series(as_series(out, col))
         valid = numeric.dropna().to_numpy(dtype=float)
@@ -174,11 +179,7 @@ def scale_numeric_columns(
             out[col] = np.zeros(len(out), dtype=float)
         else:
             filled = numeric.fillna(float(np.median(valid)))
-            scaled = (
-                build_numeric_scaler(key)
-                .fit_transform(filled.to_numpy(dtype=float).reshape(-1, 1))
-                .ravel()
-            )
+            scaled = scaler_cls().fit_transform(filled.to_numpy(dtype=float).reshape(-1, 1)).ravel()
             out[col] = np.nan_to_num(scaled, nan=0.0)
     return ScalingResult(out, cols, zero_var, key, means, stds)
 
@@ -209,10 +210,7 @@ def build_column_transformer(
                 "cat",
                 Pipeline(
                     [
-                        (
-                            "imputer",
-                            SimpleImputer(strategy="constant", fill_value=UNIDENTIFIED),
-                        ),
+                        ("imputer", SimpleImputer(strategy="constant", fill_value=UNIDENTIFIED)),
                         ("encoder", build_categorical_encoder(encode_method)),
                     ]
                 ),
@@ -222,50 +220,30 @@ def build_column_transformer(
     return ColumnTransformer(transformers=transformers, remainder="drop")
 
 
-def build_logistic_pipeline(
-    numeric_cols: list[str],
-    categorical_cols: list[str],
-    scale_method: str = "standard",
-    encode_method: str = "onehot",
-    max_iter: int = 1000,
+def _build_eval_pipeline(
+    kind: str, numeric_cols: list[str], categorical_cols: list[str]
 ) -> Pipeline:
-    return Pipeline(
-        [
-            (
-                "preprocess",
-                build_column_transformer(
-                    numeric_cols, categorical_cols, scale_method, encode_method
-                ),
-            ),
-            ("model", LogisticRegression(max_iter=max_iter, random_state=42)),
-        ]
+    encode_method = "onehot" if kind == "logreg" else "ordinal"
+    model: Any = (
+        LogisticRegression(max_iter=1000, random_state=42)
+        if kind == "logreg"
+        else HistGradientBoostingClassifier(random_state=42, max_iter=100)
     )
-
-
-def build_hgb_pipeline(
-    numeric_cols: list[str],
-    categorical_cols: list[str],
-    encode_method: str = "ordinal",
-) -> Pipeline:
     return Pipeline(
         [
-            (
-                "preprocess",
-                build_column_transformer(
-                    numeric_cols, categorical_cols, "standard", encode_method
-                ),
-            ),
-            ("model", HistGradientBoostingClassifier(random_state=42, max_iter=100)),
+            ("preprocess", build_column_transformer(numeric_cols, categorical_cols, "standard", encode_method)),
+            ("model", model),
         ]
     )
 
 
 def _score_model(
-    pipe: object, x: pd.DataFrame, y: pd.Series, cv: StratifiedKFold
+    pipe: object, x: pd.DataFrame, y: pd.Series, cv: StratifiedKFold, parallel: bool = False
 ) -> tuple[float, float]:
     if x.empty or x.shape[1] == 0:
         return 0.5, 0.0
-    scores = cross_val_score(pipe, x, y, cv=cv, scoring="roc_auc")
+    n_jobs = min(cv.n_splits, os.cpu_count() or 1) if (parallel and len(x) >= 2000) else None
+    scores = cross_val_score(pipe, x, y, cv=cv, scoring="roc_auc", n_jobs=n_jobs)
     return float(np.mean(scores)), float(np.std(scores))
 
 
@@ -280,10 +258,14 @@ def _prepare_eval_frame(
     work = df.copy()
     for col in dict.fromkeys(list(active.numeric_columns) + engineered):
         if col in work.columns:
-            work[col] = to_numeric_series(as_series(work, col))
+            s = as_series(work, col)
+            if not (pd.api.types.is_numeric_dtype(s.dtype) and not pd.api.types.is_bool_dtype(s.dtype)):
+                work[col] = to_numeric_series(s)
     for col in active.binary_columns:
         if col in work.columns:
-            work[col] = series_to_float(as_series(work, col))
+            s = as_series(work, col)
+            if not (pd.api.types.is_numeric_dtype(s.dtype) and not pd.api.types.is_bool_dtype(s.dtype)):
+                work[col] = series_to_float(s)
     for col in active.categorical:
         if col in work.columns:
             work[col] = series_to_text(as_series(work, col))
@@ -325,7 +307,11 @@ def evaluate_feature_sets(
     n_splits: int = 5,
 ) -> EvaluationResult:
     require_non_empty(df, "df")
-    active = resolve_drivers(df, schema or infer_schema(df))
+    active = (
+        schema
+        if (schema is not None and schema.primary_driver != UNIDENTIFIED)
+        else resolve_drivers(df, schema or infer_schema(df))
+    )
     empty_cols = [
         "feature_set",
         "n_features",
@@ -334,26 +320,16 @@ def evaluate_feature_sets(
         "hgb_roc_auc",
         "hgb_std",
     ]
-    if (
-        not active.target_column
-        or active.target_column not in df.columns
-        or selection is None
-    ):
-        return EvaluationResult(
-            pd.DataFrame(columns=empty_cols), 0.0, 0.0, n_splits, {}
-        )
+    if not active.target_column or active.target_column not in df.columns or selection is None:
+        return EvaluationResult(pd.DataFrame(columns=empty_cols), 0.0, 0.0, n_splits, {})
     y_raw = extract_binary_target(df, active.target_column)
     valid_mask = y_raw.notna()
     y = y_raw.loc[valid_mask]
     if y.nunique() < 2 or int(y.value_counts().min()) < 2:
-        return EvaluationResult(
-            pd.DataFrame(columns=empty_cols), 0.0, 0.0, n_splits, {}
-        )
+        return EvaluationResult(pd.DataFrame(columns=empty_cols), 0.0, 0.0, n_splits, {})
     n_splits = max(2, min(n_splits, int(y.value_counts().min())))
     feature_sets = _build_eval_feature_sets(active, selection)
-    work = _prepare_eval_frame(
-        df.loc[valid_mask], active, list(selection.selected_engineered)
-    )
+    work = _prepare_eval_frame(df.loc[valid_mask], active, list(selection.selected_engineered))
     cat_set = set(active.categorical)
     cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)
     rows: list[dict[str, object]] = []
@@ -362,8 +338,8 @@ def evaluate_feature_sets(
         cat_cols = [c for c in valid_cols if c in cat_set]
         num_cols = [c for c in valid_cols if c not in cat_set]
         x = work.loc[:, valid_cols]
-        lr_m, lr_s = _score_model(build_logistic_pipeline(num_cols, cat_cols), x, y, cv)
-        hg_m, hg_s = _score_model(build_hgb_pipeline(num_cols, cat_cols), x, y, cv)
+        lr_m, lr_s = _score_model(_build_eval_pipeline("logreg", num_cols, cat_cols), x, y, cv, parallel=True)
+        hg_m, hg_s = _score_model(_build_eval_pipeline("hgb", num_cols, cat_cols), x, y, cv, parallel=False)
         rows.append(
             {
                 "feature_set": name,
@@ -413,7 +389,7 @@ def run_preprocess_pipeline(
         engineered.df, schema, selection if run_cv else None, n_splits=n_splits
     )
     return PreprocessBundle(
-        df.copy(),
+        df,
         schema,
         engineered,
         selection,

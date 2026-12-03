@@ -67,23 +67,25 @@ def engineer_features(
     df: pd.DataFrame, schema: DatasetSchema | None = None
 ) -> EngineeredFeaturesResult:
     require_non_empty(df, "df")
-    active = resolve_drivers(df, schema or infer_schema(df))
+    active = (
+        schema
+        if (schema is not None and schema.primary_driver != UNIDENTIFIED)
+        else resolve_drivers(df, schema or infer_schema(df))
+    )
     driver = active.primary_driver
     binary_cols = [
-        c
-        for c in active.binary_columns
-        if c in df.columns and c != active.target_column
+        c for c in active.binary_columns if c in df.columns and c != active.target_column
     ]
     threshold = _infer_risk_floor(df, driver, active.target_column)
     sig_col, def_col = "binary_signal_sum", "driver_deficit"
     dz_col, ds_col = "deficit_x_zero_signal", "driver_x_signal_sum"
     work = df.copy()
     if binary_cols:
-        mat = pd.DataFrame(
-            {c: series_to_float(as_series(work, c)).fillna(0.0) for c in binary_cols},
-            index=work.index,
-        )
-        sig_sum = mat.sum(axis=1).astype(float)
+        arrays = [
+            series_to_float(as_series(work, c)).fillna(0.0).to_numpy(dtype=float)
+            for c in binary_cols
+        ]
+        sig_sum = pd.Series(np.sum(arrays, axis=0), index=work.index, dtype=float)
     else:
         sig_sum = pd.Series(0.0, index=work.index, dtype=float)
     work[sig_col] = sig_sum
@@ -114,15 +116,6 @@ def engineer_features(
     )
 
 
-def _score_spearman(
-    df: pd.DataFrame, col: str, target: pd.Series, is_binary: bool
-) -> float:
-    s = as_series(df, col)
-    series = series_to_float(s) if is_binary else to_numeric_series(s)
-    tbl = compute_spearman_with_target(pd.DataFrame({col: series}), [col], target)
-    return 0.0 if tbl.empty else float(tbl["spearman_rho"].iloc[0])
-
-
 def _manifest_row(
     feature: str, decision: str, group: str, metric: str, value: float, reason: str
 ) -> dict[str, object]:
@@ -139,10 +132,9 @@ def _manifest_row(
 def _score_group(
     df: pd.DataFrame,
     cols: list[str],
-    eng_cols: list[str],
-    target_col: str,
     group: str,
     target: pd.Series,
+    rho_map: dict[str, float],
     min_spearman: float,
     min_cramers_v: float,
 ) -> tuple[list[str], list[str], list[dict[str, object]]]:
@@ -150,8 +142,6 @@ def _score_group(
     dropped: list[str] = []
     rows: list[dict[str, object]] = []
     for col in cols:
-        if col not in df.columns or col in eng_cols or col == target_col:
-            continue
         if group == "categorical":
             score = compute_cramers_v(series_to_text(as_series(df, col)), target)
             keep = score >= min_cramers_v
@@ -162,7 +152,7 @@ def _score_group(
                 else f"noise: cramers_v={score:.4f} < {min_cramers_v:.2f}"
             )
         else:
-            score = _score_spearman(df, col, target, is_binary=(group == "binary"))
+            score = rho_map.get(col, 0.0)
             keep = abs(score) >= min_spearman
             metric = "spearman"
             reason = (
@@ -170,9 +160,7 @@ def _score_group(
                 if keep
                 else f"noise: |spearman|={abs(score):.4f} < {min_spearman:.2f}"
             )
-        rows.append(
-            _manifest_row(col, "keep" if keep else "drop", group, metric, score, reason)
-        )
+        rows.append(_manifest_row(col, "keep" if keep else "drop", group, metric, score, reason))
         (kept if keep else dropped).append(col)
     return kept, dropped, rows
 
@@ -186,8 +174,13 @@ def select_features(
 ) -> FeatureSelectionResult:
     require_non_empty(df, "df")
     active = schema or infer_schema(df)
+    tc = active.target_column
     eng_cols = [c for c in (engineered_cols or []) if c in df.columns]
-    if not active.target_column or active.target_column not in df.columns:
+    eng_set = set(eng_cols)
+    num_cands = [c for c in active.numeric_columns if c in df.columns and c not in eng_set and c != tc]
+    bin_cands = [c for c in active.binary_columns if c in df.columns and c not in eng_set and c != tc]
+    cat_cands = [c for c in active.categorical if c in df.columns and c not in eng_set and c != tc]
+    if not tc or tc not in df.columns:
         num = [c for c in active.numeric_columns if c in df.columns]
         bin_c = [c for c in active.binary_columns if c in df.columns]
         cat = [c for c in active.categorical if c in df.columns]
@@ -196,62 +189,28 @@ def select_features(
             _manifest_row(c, "keep", "raw", "none", 0.0, "no_target_fallback")
             for c in raw_keep + eng_cols
         ]
-        return FeatureSelectionResult(
-            raw_keep + eng_cols, [], num, bin_c, cat, eng_cols, pd.DataFrame(rows)
-        )
-    target = extract_binary_target(df, active.target_column)
-    sel_num, drop_num, r_num = _score_group(
-        df,
-        list(active.numeric_columns),
-        eng_cols,
-        active.target_column,
-        "numeric",
-        target,
-        min_spearman,
-        min_cramers_v,
+        return FeatureSelectionResult(raw_keep + eng_cols, [], num, bin_c, cat, eng_cols, pd.DataFrame(rows))
+    target = extract_binary_target(df, tc)
+    sp_data: dict[str, pd.Series] = {c: to_numeric_series(as_series(df, c)) for c in num_cands + eng_cols}
+    for c in bin_cands:
+        sp_data[c] = series_to_float(as_series(df, c))
+    sp_tbl = (
+        compute_spearman_with_target(pd.DataFrame(sp_data, index=df.index), list(sp_data), target)
+        if sp_data
+        else pd.DataFrame()
     )
-    sel_bin, drop_bin, r_bin = _score_group(
-        df,
-        list(active.binary_columns),
-        eng_cols,
-        active.target_column,
-        "binary",
-        target,
-        min_spearman,
-        min_cramers_v,
-    )
-    sel_cat, drop_cat, r_cat = _score_group(
-        df,
-        list(active.categorical),
-        eng_cols,
-        active.target_column,
-        "categorical",
-        target,
-        min_spearman,
-        min_cramers_v,
-    )
+    rho_map = {str(col): float(val) for col, val in zip(sp_tbl["column"], sp_tbl["spearman_rho"])} if not sp_tbl.empty else {}
+    sel_num, drop_num, r_num = _score_group(df, num_cands, "numeric", target, rho_map, min_spearman, min_cramers_v)
+    sel_bin, drop_bin, r_bin = _score_group(df, bin_cands, "binary", target, rho_map, min_spearman, min_cramers_v)
+    sel_cat, drop_cat, r_cat = _score_group(df, cat_cands, "categorical", target, rho_map, min_spearman, min_cramers_v)
     r_eng = [
-        _manifest_row(
-            c,
-            "keep",
-            "engineered",
-            "spearman",
-            _score_spearman(df, c, target, False),
-            "domain_engineered_feature",
-        )
+        _manifest_row(c, "keep", "engineered", "spearman", rho_map.get(c, 0.0), "domain_engineered_feature")
         for c in eng_cols
     ]
     r_unid = [
-        _manifest_row(
-            c,
-            "drop",
-            "unidentified",
-            "constant_or_unidentified",
-            0.0,
-            "noise: constant or unidentified",
-        )
+        _manifest_row(c, "drop", "unidentified", "constant_or_unidentified", 0.0, "noise: constant or unidentified")
         for c in active.unidentified_columns
-        if c in df.columns and c not in eng_cols and c != active.target_column
+        if c in df.columns and c not in eng_set and c != tc
     ]
     drop_unid = [str(r["feature"]) for r in r_unid]
     return FeatureSelectionResult(

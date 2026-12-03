@@ -17,8 +17,9 @@ from src.common.report import (
     write_fragment,
 )
 from src.common.schema import UNIDENTIFIED, is_identified
+from src.common.validation import to_float
 from src.data.analysis import AnalysisBundle
-from src.data.cleaning import CleaningResult
+from src.data.cleaning import CleaningResult, to_int
 
 
 def _render_plot(
@@ -35,14 +36,6 @@ def _render_plot(
         return f"> **{plot.title}** skipped: {reason}."
     rel_path = os.path.relpath(Path(plot.path), Path(report_dir)).replace(os.sep, "/")
     return f"![{plot.title}]({rel_path})"
-
-
-def _as_float(value: Any, default: float = 0.0) -> float:
-    return float(value) if value is not None and bool(pd.notna(value)) else default
-
-
-def _as_int(value: Any, default: int = 0) -> int:
-    return int(value) if value is not None and bool(pd.notna(value)) else default
 
 
 def _fmt_pct(value: float | None, digits: int = 1) -> str:
@@ -68,14 +61,7 @@ def _append_table(
         return
     if heading:
         lines.extend([heading, ""])
-    lines.extend(
-        [
-            dataframe_to_markdown(
-                df, float_digits=float_digits, include_index=include_index
-            ),
-            "",
-        ]
-    )
+    lines.extend([dataframe_to_markdown(df, float_digits=float_digits, include_index=include_index), ""])
 
 
 def _section_intro(
@@ -189,35 +175,18 @@ def _build_section_1(
         lines.extend([f"Column profiles: {UNIDENTIFIED}.", ""])
     lines.extend(["### 1.2 Numeric Summary & Target Distribution", ""])
     if not analysis.numeric_describe.empty:
-        _append_table(
-            lines, analysis.numeric_describe, float_digits=3, include_index=True
-        )
+        _append_table(lines, analysis.numeric_describe, float_digits=3, include_index=True)
     else:
         lines.extend(["No numeric columns detected for summary statistics.", ""])
-    lines.extend(
-        [
-            _render_plot(
-                plot_map, "target_distribution", report_dir, "Target distribution"
-            ),
-            "",
-            "**What the output says:**",
-        ]
-    )
+    lines.extend([_render_plot(plot_map, "target_distribution", report_dir, "Target distribution"), "", "**What the output says:**"])
     if is_identified(target) and analysis.base_rate is not None:
         pos_pct = analysis.base_rate * 100.0
         lines.append(
             f"- `{target}` has `{pos_pct:.1f}%` positive class and `{100.0 - pos_pct:.1f}%` negative class across `{analysis.row_count:,}` rows."
         )
     else:
-        lines.append(
-            f"- Target distribution is `{UNIDENTIFIED}` (no binary target column identified)."
-        )
-    lines.extend(
-        [
-            f"- Raw dataset memory footprint before optimization: `{analysis.quality_audit.memory_mb:.2f} MB`.",
-            "",
-        ]
-    )
+        lines.append(f"- Target distribution is `{UNIDENTIFIED}` (no binary target column identified).")
+    lines.extend([f"- Raw dataset memory footprint before optimization: `{analysis.quality_audit.memory_mb:.2f} MB`.", ""])
     return lines
 
 
@@ -227,26 +196,10 @@ def _build_section_2_1_to_2_3(
     report_dir: Path,
 ) -> list[str]:
     qa = analysis.quality_audit
-    total_missing = (
-        _as_int(qa.column_summary["missing_count"].sum())
-        if not qa.column_summary.empty
-        else 0
-    )
-    ws_hits = (
-        _as_int(qa.text_hygiene["whitespace_issues"].sum())
-        if not qa.text_hygiene.empty
-        else 0
-    )
-    token_hits = (
-        _as_int(qa.text_hygiene["missing_token_hits"].sum())
-        if not qa.text_hygiene.empty
-        else 0
-    )
-    case_hits = (
-        _as_int(qa.text_hygiene["case_variants"].sum())
-        if not qa.text_hygiene.empty
-        else 0
-    )
+    total_missing = to_int(qa.column_summary["missing_count"].sum()) if not qa.column_summary.empty else 0
+    ws_hits = to_int(qa.text_hygiene["whitespace_issues"].sum()) if not qa.text_hygiene.empty else 0
+    token_hits = to_int(qa.text_hygiene["missing_token_hits"].sum()) if not qa.text_hygiene.empty else 0
+    case_hits = to_int(qa.text_hygiene["case_variants"].sum()) if not qa.text_hygiene.empty else 0
     lines = ["### 2.1 Nulls, Cardinality, Exact Duplicates & Text Hygiene", ""]
     _append_table(lines, qa.column_summary, float_digits=3)
     _append_table(lines, qa.text_hygiene, float_digits=0)
@@ -258,22 +211,16 @@ def _build_section_2_1_to_2_3(
             "",
         ]
     )
-    lines.extend(
-        _section_intro(
-            "### 2.2 Numeric Distributions & Shape Metrics",
-            [("numeric_distributions", "Numeric distributions")],
-            plot_map,
-            report_dir,
-        )
-    )
+    lines.extend(_section_intro("### 2.2 Numeric Distributions & Shape Metrics", [("numeric_distributions", "Numeric distributions")], plot_map, report_dir))
     if not analysis.numeric_shape.empty:
         _append_table(lines, analysis.numeric_shape, float_digits=3)
         lines.append("**What the output says:**")
-        for _, row in analysis.numeric_shape.iterrows():
+        for row in analysis.numeric_shape.itertuples(index=False):
+            r = cast(Any, row)
             lines.append(
-                f"- `{row['column']}` spans `{_fmt_float(row.get('min'), 2)}` to `{_fmt_float(row.get('max'), 2)}` "
-                f"(median `{_fmt_float(row.get('median'), 2)}`, skew `{_fmt_float(row.get('skewness'))}`, "
-                f"excess kurtosis `{_fmt_float(row.get('kurtosis'))}`)."
+                f"- `{r.column}` spans `{_fmt_float(getattr(r, 'min', None), 2)}` to `{_fmt_float(getattr(r, 'max', None), 2)}` "
+                f"(median `{_fmt_float(getattr(r, 'median', None), 2)}`, skew `{_fmt_float(getattr(r, 'skewness', None))}`, "
+                f"excess kurtosis `{_fmt_float(getattr(r, 'kurtosis', None))}`)."
             )
     else:
         lines.append("No numeric columns available for shape diagnostics.")
@@ -281,10 +228,7 @@ def _build_section_2_1_to_2_3(
     lines.extend(
         _section_intro(
             "### 2.3 Categorical & Binary Feature Distributions",
-            [
-                ("categorical_counts", "Categorical counts"),
-                ("binary_flag_counts", "Binary flag counts"),
-            ],
+            [("categorical_counts", "Categorical counts"), ("binary_flag_counts", "Binary flag counts")],
             plot_map,
             report_dir,
         )
@@ -296,8 +240,8 @@ def _build_section_2_1_to_2_3(
                 continue
             top_row = tbl.iloc[0]
             lines.append(
-                f"- `{col}` has `{len(tbl)}` levels; level shares range from `{_as_float(tbl['pct'].min()):.1f}%` to `{_as_float(tbl['pct'].max()):.1f}%` "
-                f"(largest: `{top_row.get('category', top_row.iloc[0])}` at `{_as_float(top_row['pct']):.1f}%`)."
+                f"- `{col}` has `{len(tbl)}` levels; level shares range from `{to_float(tbl['pct'].min()):.1f}%` to `{to_float(tbl['pct'].max()):.1f}%` "
+                f"(largest: `{top_row.get('category', top_row.iloc[0])}` at `{to_float(top_row['pct']):.1f}%`)."
             )
     else:
         lines.append("No categorical or binary columns detected.")
@@ -323,9 +267,9 @@ def _build_section_2_4_to_2_5(
                 continue
             rate_col = "target_rate" if "target_rate" in tbl.columns else "rate"
             group_col = "group" if "group" in tbl.columns else str(tbl.columns[0])
-            max_row = tbl.sort_values(rate_col, ascending=False).iloc[0]
-            min_row = tbl.sort_values(rate_col, ascending=True).iloc[0]
-            hi, lo = _as_float(max_row[rate_col]), _as_float(min_row[rate_col])
+            max_row = tbl.loc[tbl[rate_col].idxmax()]
+            min_row = tbl.loc[tbl[rate_col].idxmin()]
+            hi, lo = to_float(max_row[rate_col]), to_float(min_row[rate_col])
             lines.append(
                 f"- `{col}` target rate spans `{_fmt_pct(lo)}` (`{min_row[group_col]}`) "
                 f"to `{_fmt_pct(hi)}` (`{max_row[group_col]}`), spread `{(hi - lo) * 100:.1f}` pp."
@@ -344,11 +288,12 @@ def _build_section_2_4_to_2_5(
     if not analysis.mann_whitney.empty:
         _append_table(lines, analysis.mann_whitney, float_digits=4)
         lines.append("**What the output says:**")
-        for _, row in analysis.mann_whitney.iterrows():
-            q_val = _as_float(row.get("p_adj_fdr", 1.0), 1.0)
+        for row in analysis.mann_whitney.itertuples(index=False):
+            r = cast(Any, row)
+            q_val = to_float(getattr(r, "p_adj_fdr", 1.0), 1.0)
             lines.append(
-                f"- `{row['feature']}`: median `{_fmt_float(row.get('median_neg'), 2)}` (class 0) vs `{_fmt_float(row.get('median_pos'), 2)}` (class 1), "
-                f"rank-biserial `{_fmt_float(row.get('rank_biserial'), 3)}`, FDR q-value `{q_val:.3e}`."
+                f"- `{r.feature}`: median `{_fmt_float(getattr(r, 'median_neg', None), 2)}` (class 0) vs `{_fmt_float(getattr(r, 'median_pos', None), 2)}` (class 1), "
+                f"rank-biserial `{_fmt_float(getattr(r, 'rank_biserial', None), 3)}`, FDR q-value `{q_val:.3e}`."
             )
     else:
         lines.append(f"Mann-Whitney U results: `{UNIDENTIFIED}`.")
@@ -363,10 +308,7 @@ def _build_section_2_6_to_2_7(
 ) -> list[str]:
     lines = _section_intro(
         "### 2.6 Spearman Correlation & Decile Target Curves",
-        [
-            ("spearman_correlation", "Spearman correlation"),
-            ("decile_risk_curves", "Decile risk curves"),
-        ],
+        [("spearman_correlation", "Spearman correlation"), ("decile_risk_curves", "Decile risk curves")],
         plot_map,
         report_dir,
     )
@@ -380,7 +322,7 @@ def _build_section_2_6_to_2_7(
         for col, curve in analysis.decile_curves.items():
             if not curve.empty:
                 lines.append(
-                    f"- `{col}` decile target rate ranges from `{_as_float(curve['target_rate'].min()) * 100:.1f}%` to `{_as_float(curve['target_rate'].max()) * 100:.1f}%`."
+                    f"- `{col}` decile target rate ranges from `{to_float(curve['target_rate'].min()) * 100:.1f}%` to `{to_float(curve['target_rate'].max()) * 100:.1f}%`."
                 )
     else:
         lines.append(f"Spearman target ranking: `{UNIDENTIFIED}`.")
@@ -389,33 +331,19 @@ def _build_section_2_6_to_2_7(
     lines.extend(
         _section_intro(
             "### 2.7 Pairwise Interactions & Condition Combinations",
-            [
-                ("pairwise_risk_heatmaps", "Pairwise risk heatmaps"),
-                ("top_combinations", "Top combinations"),
-            ],
+            [("pairwise_risk_heatmaps", "Pairwise risk heatmaps"), ("top_combinations", "Top combinations")],
             plot_map,
             report_dir,
         )
     )
-    lines.extend(
-        [
-            f"Evaluated `{combos.total_combos:,}` multi-feature combinations with `n >= {analysis.min_n}`.",
-            "",
-        ]
-    )
+    lines.extend([f"Evaluated `{combos.total_combos:,}` multi-feature combinations with `n >= {analysis.min_n}`.", ""])
     for tbl, heading in (
         (combos.top_risky.head(10), "#### Top Elevated-Risk Combinations"),
         (combos.top_protective.head(10), "#### Top Protective Combinations"),
         (combos.top_synergy.head(10), "#### Strongest Non-Additive Synergies"),
     ):
         _append_table(lines, tbl, float_digits=3, heading=heading)
-    lines.extend(
-        [
-            "**What the output says:**",
-            f"- Train/test split replication rate across top combinations: `{combos.replication_rate * 100:.1f}%`.",
-            "",
-        ]
-    )
+    lines.extend(["**What the output says:**", f"- Train/test split replication rate across top combinations: `{combos.replication_rate * 100:.1f}%`.", ""])
     return lines
 
 
@@ -427,10 +355,7 @@ def _build_section_2_8_to_2_9(
     schema = analysis.schema
     lines = _section_intro(
         "### 2.8 Continuous x Binary Interactions & Subgroup Stability",
-        [
-            ("continuous_binary_interactions", "Continuous binary interactions"),
-            ("subgroup_risk_surfaces", "Subgroup risk surfaces"),
-        ],
+        [("continuous_binary_interactions", "Continuous binary interactions"), ("subgroup_risk_surfaces", "Subgroup risk surfaces")],
         plot_map,
         report_dir,
     )
@@ -450,10 +375,7 @@ def _build_section_2_8_to_2_9(
     lines.extend(
         _section_intro(
             "### 2.9 Kruskal-Wallis Group Tests & Cramer's V Associations",
-            [
-                ("kruskal_wallis_boxplots", "Kruskal-Wallis boxplots"),
-                ("cramers_v_associations", "Cramer's V associations"),
-            ],
+            [("kruskal_wallis_boxplots", "Kruskal-Wallis boxplots"), ("cramers_v_associations", "Cramer's V associations")],
             plot_map,
             report_dir,
         )
@@ -462,14 +384,8 @@ def _build_section_2_8_to_2_9(
     _append_table(lines, analysis.target_cramers_v, float_digits=4)
     lines.append("**What the output says:**")
     if not analysis.kruskal_wallis.empty:
-        fdr_col = (
-            "p_adj_fdr" if "p_adj_fdr" in analysis.kruskal_wallis.columns else "q_fdr"
-        )
-        sig_kw = (
-            _as_int((analysis.kruskal_wallis[fdr_col] < 0.05).sum())
-            if fdr_col in analysis.kruskal_wallis.columns
-            else 0
-        )
+        fdr_col = "p_adj_fdr" if "p_adj_fdr" in analysis.kruskal_wallis.columns else "q_fdr"
+        sig_kw = to_int((analysis.kruskal_wallis[fdr_col] < 0.05).sum()) if fdr_col in analysis.kruskal_wallis.columns else 0
         lines.append(
             f"- `{sig_kw}` of `{len(analysis.kruskal_wallis)}` numeric-by-categorical Kruskal-Wallis pairs are significant after FDR correction (`q < 0.05`)."
         )
@@ -485,13 +401,8 @@ def _build_section_2_8_to_2_9(
 def _build_section_3_and_4(
     cleaning_result: CleaningResult, analysis: AnalysisBundle
 ) -> list[str]:
-    mem_before, mem_after = (
-        cleaning_result.memory_mb_before,
-        cleaning_result.memory_mb_after,
-    )
-    reduction_pct = (
-        ((mem_before - mem_after) / mem_before * 100.0) if mem_before > 0 else 0.0
-    )
+    mem_before, mem_after = cleaning_result.memory_mb_before, cleaning_result.memory_mb_after
+    reduction_pct = ((mem_before - mem_after) / mem_before * 100.0) if mem_before > 0 else 0.0
     lines = [
         "## 3. Data Cleaning Audit",
         "",
@@ -509,9 +420,7 @@ def _build_section_3_and_4(
     _append_table(lines, analysis.leakage_table, float_digits=4)
     lines.append("**What the output says:**")
     if analysis.flagged_leakage_columns:
-        lines.append(
-            f"- Flagged potential leakage columns: `{', '.join(analysis.flagged_leakage_columns)}`."
-        )
+        lines.append(f"- Flagged potential leakage columns: `{', '.join(analysis.flagged_leakage_columns)}`.")
     else:
         lines.append("- Zero columns exceeded the leakage threshold.")
     lines.extend(f"- {note}" for note in analysis.synthetic_notes)
@@ -529,7 +438,7 @@ def build_report_markdown(
 ) -> str:
     report_dir = Path(report_path).parent
     plot_map = {plot.plot_id: plot for plot in plots}
-    sections: list[str] = [
+    sections = [
         *_build_header(raw_df, cleaning_result, analysis, plots, Path(input_path)),
         *_build_section_1(raw_df, analysis, plot_map, report_dir, Path(input_path)),
         "---",
@@ -556,10 +465,10 @@ def build_data_fragment(
     fragment_path: Path = DATA_FRAGMENT_PATH,
     report_path: Path = COMBINED_REPORT_PATH,
 ) -> Path:
-    markdown = build_report_markdown(
-        raw_df, cleaning_result, analysis, plots, input_path, report_path
+    return write_fragment(
+        build_report_markdown(raw_df, cleaning_result, analysis, plots, input_path, report_path),
+        fragment_path,
     )
-    return write_fragment(markdown, fragment_path)
 
 
 def generate_report(
@@ -573,13 +482,7 @@ def generate_report(
     preprocess_fragment_path: Path = PREPROCESS_FRAGMENT_PATH,
 ) -> Path:
     build_data_fragment(
-        raw_df,
-        cleaning_result,
-        analysis,
-        plots,
-        input_path,
-        fragment_path,
-        report_path=report_path,
+        raw_df, cleaning_result, analysis, plots, input_path, fragment_path, report_path=report_path
     )
     return assemble_combined_report(
         data_fragment_path=fragment_path,

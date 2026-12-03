@@ -18,11 +18,12 @@ from src.common.plotting import (
     skip_plot,
 )
 from src.common.schema import DatasetSchema, is_identified
+from src.common.validation import as_series, to_numeric_series
 
 _PlotSpec = tuple[str, str, str, str]
 
 
-def _skip(spec: _PlotSpec, assets_dir: Path, reason: str) -> PlotArtifact:
+def _skip(spec: _PlotSpec, reason: str) -> PlotArtifact:
     return skip_plot(PlotSpec(*spec), reason)
 
 
@@ -34,9 +35,7 @@ def _finish(
     return finish_plot(PlotSpec(*spec), fig, assets_dir)
 
 
-def _grid(
-    n_panels: int, max_cols: int = 2, col_w: float = 6.0, row_h: float = 4.2
-) -> tuple[Any, list[Any]]:
+def _grid(n_panels: int, max_cols: int = 2) -> tuple[Any, list[Any]]:
     return create_grid(n_panels, max_cols=max_cols)
 
 
@@ -60,14 +59,7 @@ def _barh(
     xlabel: str,
     baseline: float | None = None,
 ) -> None:
-    draw_barh(
-        ax,
-        [str(x) for x in labels],
-        [float(x) for x in values],
-        title,
-        xlabel,
-        color=color,
-    )
+    draw_barh(ax, [str(x) for x in labels], [float(x) for x in values], title, xlabel, color=color)
     if baseline is not None:
         _baseline(ax, baseline, vertical=True)
 
@@ -79,7 +71,6 @@ def _heatmap(
     cmap: str = "coolwarm",
     vmin: float | None = None,
     vmax: float | None = None,
-    center: float | None = None,
     fmt: str = ".2f",
     annot: bool = True,
     xlabel: str = "",
@@ -103,33 +94,20 @@ def _heatmap(
         ax.set_ylabel(ylabel)
 
 
-def _num(df: pd.DataFrame, col: str) -> pd.Series:
-    return cast(pd.Series, pd.to_numeric(df[col], errors="coerce"))
-
-
 def _cat(df: pd.DataFrame, col: str) -> pd.Series:
-    return cast(pd.Series, df[col]).astype("string").fillna("Missing")
-
-
-def _nunique(s: Any) -> int:
-    return int(cast(pd.Series, s).dropna().nunique())
+    return as_series(df, col).astype("string").fillna("Missing")
 
 
 def plot_target_distribution(
     df: pd.DataFrame, schema: DatasetSchema, assets_dir: Path
 ) -> PlotArtifact:
-    spec: _PlotSpec = (
-        "target_distribution",
-        "target_distribution.png",
-        "Target Distribution",
-        "Target Overview",
-    )
+    spec: _PlotSpec = ("target_distribution", "target_distribution.png", "Target Distribution", "Target Overview")
     target_col = schema.target_column
-    if df.empty or not is_identified(target_col) or target_col not in df.columns:
-        return _skip(spec, assets_dir, "Target column unavailable.")
-    series = cast(pd.Series, df[target_col].dropna())
+    if df.empty or not is_identified(target_col, df):
+        return _skip(spec, "Target column unavailable.")
+    series = as_series(df, target_col).dropna()
     if series.empty:
-        return _skip(spec, assets_dir, "Target column has no valid values.")
+        return _skip(spec, "Target column has no valid values.")
     counts = series.value_counts().sort_index()
     values = np.asarray(counts.to_numpy(), dtype=float)
     fig, ax = plt.subplots(figsize=(6, 4))
@@ -154,22 +132,17 @@ def plot_target_distribution(
 def plot_numeric_distributions(
     df: pd.DataFrame, schema: DatasetSchema, assets_dir: Path
 ) -> PlotArtifact:
-    spec: _PlotSpec = (
-        "numeric_distributions",
-        "numeric_distributions.png",
-        "Numeric Feature Distributions",
-        "Univariate Distributions",
-    )
+    spec: _PlotSpec = ("numeric_distributions", "numeric_distributions.png", "Numeric Feature Distributions", "Univariate Distributions")
     cols = [c for c in schema.numeric_columns if c in df.columns]
     if df.empty or not cols:
-        return _skip(spec, assets_dir, "No numeric columns available.")
+        return _skip(spec, "No numeric columns available.")
     fig, axes = _grid(len(cols))
     for ax, col in zip(axes, cols):
-        vals = _num(df, col).dropna()
+        vals = to_numeric_series(as_series(df, col)).dropna()
         if vals.empty:
             ax.set_title(f"{col} (empty)")
             continue
-        sns.histplot(cast(Any, vals), kde=_nunique(vals) > 5, ax=ax, color="#3182ce")
+        sns.histplot(cast(Any, vals), kde=int(vals.nunique()) > 5, ax=ax, color="#3182ce")
         ax.set_title(col)
         ax.set_xlabel(col)
     return _finish(fig, spec, assets_dir, suptitle=True)
@@ -178,141 +151,68 @@ def plot_numeric_distributions(
 def plot_categorical_counts(
     df: pd.DataFrame, schema: DatasetSchema, assets_dir: Path
 ) -> PlotArtifact:
-    spec: _PlotSpec = (
-        "categorical_counts",
-        "categorical_counts.png",
-        "Categorical Feature Counts",
-        "Univariate Distributions",
-    )
+    spec: _PlotSpec = ("categorical_counts", "categorical_counts.png", "Categorical Feature Counts", "Univariate Distributions")
     cols = [c for c in schema.categorical if c in df.columns]
     if df.empty or not cols:
-        return _skip(spec, assets_dir, "No categorical columns available.")
-    fig, axes = _grid(len(cols), max_cols=2, col_w=6.0, row_h=4.0)
+        return _skip(spec, "No categorical columns available.")
+    fig, axes = _grid(len(cols), max_cols=2)
     for ax, col in zip(axes, cols):
         counts = _cat(df, col).value_counts().head(15)
-        _barh(
-            ax,
-            list(counts.index)[::-1],
-            counts.to_numpy()[::-1],
-            "#2f855a",
-            col,
-            "Count",
-        )
+        _barh(ax, list(counts.index)[::-1], counts.to_numpy()[::-1], "#2f855a", col, "Count")
     return _finish(fig, spec, assets_dir, suptitle=True)
 
 
 def plot_binary_flag_counts(
     df: pd.DataFrame, schema: DatasetSchema, assets_dir: Path
 ) -> PlotArtifact:
-    spec: _PlotSpec = (
-        "binary_flag_counts",
-        "binary_flag_counts.png",
-        "Binary Signal Prevalence",
-        "Univariate Distributions",
-    )
-    cols = [
-        c
-        for c in schema.binary_columns
-        if c in df.columns and c != schema.target_column
-    ]
+    spec: _PlotSpec = ("binary_flag_counts", "binary_flag_counts.png", "Binary Signal Prevalence", "Univariate Distributions")
+    cols = [c for c in schema.binary_columns if c in df.columns and c != schema.target_column]
     if df.empty or not cols:
-        return _skip(spec, assets_dir, "No binary flag columns available.")
+        return _skip(spec, "No binary flag columns available.")
     rates = sorted(
-        [
-            (
-                c,
-                float((_num(df, c).dropna() == 1).mean() * 100.0)
-                if not _num(df, c).dropna().empty
-                else 0.0,
-            )
+        (
+            (c, float((s == 1).mean() * 100.0) if not s.empty else 0.0)
             for c in cols
-        ],
+            for s in (to_numeric_series(as_series(df, c)).dropna(),)
+        ),
         key=lambda item: item[1],
     )
     fig, ax = plt.subplots(figsize=(7, max(3.5, 0.45 * len(rates) + 1.5)))
-    _barh(
-        ax,
-        [r[0] for r in rates],
-        [r[1] for r in rates],
-        "#805ad5",
-        spec[2],
-        "Prevalence (%)",
-    )
+    _barh(ax, [r[0] for r in rates], [r[1] for r in rates], "#805ad5", spec[2], "Prevalence (%)")
     return _finish(fig, spec, assets_dir)
 
 
 def plot_risk_rate_by_category(
-    df: pd.DataFrame,
-    schema: DatasetSchema,
-    base_rate: float | None,
-    assets_dir: Path,
+    df: pd.DataFrame, schema: DatasetSchema, base_rate: float | None, assets_dir: Path
 ) -> PlotArtifact:
-    spec: _PlotSpec = (
-        "risk_rate_by_category",
-        "risk_rate_by_category.png",
-        "Target Rate by Category",
-        "Bivariate Relationships",
-    )
+    spec: _PlotSpec = ("risk_rate_by_category", "risk_rate_by_category.png", "Target Rate by Category", "Bivariate Relationships")
     target_col = schema.target_column
-    cols = [
-        c
-        for c in list(schema.categorical) + list(schema.binary_columns)
-        if c in df.columns and c != target_col
-    ]
-    if (
-        df.empty
-        or not is_identified(target_col)
-        or target_col not in df.columns
-        or not cols
-    ):
-        return _skip(spec, assets_dir, "Target or categorical columns missing.")
-    target = _num(df, target_col)
+    cols = [c for c in list(schema.categorical) + list(schema.binary_columns) if c in df.columns and c != target_col]
+    if df.empty or not is_identified(target_col, df) or not cols:
+        return _skip(spec, "Target or categorical columns missing.")
+    target = to_numeric_series(as_series(df, target_col))
     if target.dropna().empty:
-        return _skip(spec, assets_dir, "Target has no numeric values.")
-    fig, axes = _grid(len(cols), max_cols=2, col_w=6.2, row_h=4.0)
+        return _skip(spec, "Target has no numeric values.")
+    fig, axes = _grid(len(cols), max_cols=2)
     for ax, col in zip(axes, cols):
-        temp = pd.DataFrame({"cat": _cat(df, col), "target": target}).dropna(
-            subset=["target"]
-        )
-        grouped = (
-            cast(pd.Series, temp.groupby("cat", observed=True)["target"].mean())
-            .sort_values(ascending=True)
-            .tail(15)
-        )
-        _barh(
-            ax,
-            [str(k) for k in grouped.index],
-            grouped.to_numpy(),
-            "#dd6b20",
-            f"{target_col} Rate by {col}",
-            "Target Rate",
-            base_rate,
-        )
+        temp = pd.DataFrame({"cat": _cat(df, col), "target": target}).dropna(subset=["target"])
+        grouped = cast(pd.Series, temp.groupby("cat", observed=True)["target"].mean()).sort_values(ascending=True).tail(15)
+        _barh(ax, [str(k) for k in grouped.index], grouped.to_numpy(), "#dd6b20", f"{target_col} Rate by {col}", "Target Rate", base_rate)
     return _finish(fig, spec, assets_dir, suptitle=True)
 
 
 def plot_numeric_by_target(
     df: pd.DataFrame, schema: DatasetSchema, assets_dir: Path
 ) -> PlotArtifact:
-    spec: _PlotSpec = (
-        "numeric_by_target",
-        "numeric_by_target.png",
-        "Numeric Features by Target",
-        "Bivariate Relationships",
-    )
+    spec: _PlotSpec = ("numeric_by_target", "numeric_by_target.png", "Numeric Features by Target", "Bivariate Relationships")
     target_col = schema.target_column
     cols = [c for c in schema.numeric_columns if c in df.columns and c != target_col]
-    if (
-        df.empty
-        or not is_identified(target_col)
-        or target_col not in df.columns
-        or not cols
-    ):
-        return _skip(spec, assets_dir, "Target or numeric columns missing.")
+    if df.empty or not is_identified(target_col, df) or not cols:
+        return _skip(spec, "Target or numeric columns missing.")
     fig, axes = _grid(len(cols))
     for ax, col in zip(axes, cols):
-        sub = pd.DataFrame({col: _num(df, col), target_col: df[target_col]}).dropna()
-        if sub.empty or _nunique(sub[target_col]) < 2:
+        sub = pd.DataFrame({col: to_numeric_series(as_series(df, col)), target_col: df[target_col]}).dropna()
+        if sub.empty or int(as_series(sub, target_col).nunique()) < 2:
             ax.set_title(f"{col} (insufficient groups)")
             continue
         sns.boxplot(data=sub, x=target_col, y=col, ax=ax, hue=target_col, legend=False)
@@ -320,29 +220,13 @@ def plot_numeric_by_target(
     return _finish(fig, spec, assets_dir, suptitle=True)
 
 
-def plot_spearman_correlation(
-    spearman_matrix: pd.DataFrame, assets_dir: Path
-) -> PlotArtifact:
-    spec: _PlotSpec = (
-        "spearman_correlation",
-        "spearman_correlation.png",
-        "Spearman Correlation Matrix",
-        "Correlation Structure",
-    )
+def plot_spearman_correlation(spearman_matrix: pd.DataFrame, assets_dir: Path) -> PlotArtifact:
+    spec: _PlotSpec = ("spearman_correlation", "spearman_correlation.png", "Spearman Correlation Matrix", "Correlation Structure")
     if spearman_matrix.empty or spearman_matrix.shape[0] < 2:
-        return _skip(spec, assets_dir, "Spearman matrix is empty.")
+        return _skip(spec, "Spearman matrix is empty.")
     size = max(6.0, 0.65 * len(spearman_matrix.columns) + 2.0)
     fig, ax = plt.subplots(figsize=(size, size * 0.85))
-    _heatmap(
-        ax,
-        spearman_matrix,
-        spec[2],
-        "coolwarm",
-        annot=len(spearman_matrix.columns) <= 14,
-        center=0.0,
-        vmin=-1.0,
-        vmax=1.0,
-    )
+    _heatmap(ax, spearman_matrix, spec[2], "coolwarm", annot=len(spearman_matrix.columns) <= 14, vmin=-1.0, vmax=1.0)
     return _finish(fig, spec, assets_dir)
 
 
@@ -352,26 +236,14 @@ def plot_decile_risk_curves(
     target_col: str,
     assets_dir: Path,
 ) -> PlotArtifact:
-    spec: _PlotSpec = (
-        "decile_risk_curves",
-        "decile_risk_curves.png",
-        "Quantile Target Rate Curves",
-        "Non-Linear Risk Curves",
-    )
+    spec: _PlotSpec = ("decile_risk_curves", "decile_risk_curves.png", "Quantile Target Rate Curves", "Non-Linear Risk Curves")
     if not decile_curves or not is_identified(target_col):
-        return _skip(spec, assets_dir, "No decile curves available.")
-    cols = list(decile_curves.keys())
-    fig, axes = _grid(len(cols), col_w=5.2, row_h=3.8)
-    for ax, col in zip(axes, cols):
+        return _skip(spec, "No decile curves available.")
+    fig, axes = _grid(len(decile_curves))
+    for ax, col in zip(axes, decile_curves):
         curve = decile_curves[col]
         bins = np.asarray(curve["bin_index"].to_numpy(), dtype=float)
-        ax.plot(
-            bins,
-            np.asarray(curve["target_rate"].to_numpy(), dtype=float),
-            marker="o",
-            color="#c53030",
-            linewidth=2,
-        )
+        ax.plot(bins, np.asarray(curve["target_rate"].to_numpy(), dtype=float), marker="o", color="#c53030", linewidth=2)
         _baseline(ax, base_rate, vertical=False)
         ax.set_title(f"{col} -> {target_col}")
         ax.set_xlabel("Quantile Bin")

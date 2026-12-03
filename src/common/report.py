@@ -12,6 +12,13 @@ from src.common.errors import EXIT_CODE_TABLE, EXIT_SUCCESS
 from src.common.io import write_text_file
 from src.common.validation import is_missing_scalar
 
+_FRAGMENTS_DIR = Path("src/assets/fragments")
+DATA_FRAGMENT_PATH = _FRAGMENTS_DIR / "data.md"
+PREPROCESS_FRAGMENT_PATH = _FRAGMENTS_DIR / "preprocess.md"
+COMBINED_REPORT_PATH = Path("src/data/README.md")
+
+write_fragment = write_text_file
+
 
 def _format_cell(value: object, float_digits: int) -> str:
     if is_missing_scalar(value):
@@ -44,12 +51,10 @@ def dataframe_to_markdown(
         "| " + " | ".join(headers) + " |",
         "| " + " | ".join("---" for _ in headers) + " |",
     ]
-    for idx, row in view.iterrows():
-        cells = [_format_cell(idx, float_digits)] if include_index else []
-        cells.extend(
-            _format_cell(row.iloc[i], float_digits) for i in range(len(view.columns))
+    for row in view.itertuples(index=include_index, name=None):
+        lines.append(
+            "| " + " | ".join(_format_cell(v, float_digits) for v in row) + " |"
         )
-        lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
 
@@ -61,14 +66,12 @@ def append_markdown_table(
     empty_note: str = "_No records available._",
     float_digits: int = 3,
 ) -> None:
-    lines.append(f"### {title}")
-    lines.append("")
-    if df.empty:
-        lines.append(empty_note)
-    else:
-        lines.append(
-            dataframe_to_markdown(df, float_digits=float_digits, max_rows=max_rows)
-        )
+    lines.extend([f"### {title}", ""])
+    lines.append(
+        empty_note
+        if df.empty
+        else dataframe_to_markdown(df, float_digits=float_digits, max_rows=max_rows)
+    )
     lines.append("")
 
 
@@ -81,15 +84,9 @@ def render_plot_markdown(
     artifact = plot_map.get(plot_id)
     if artifact is None:
         return [f"_{fallback_title}: not generated._", ""]
-    if (
-        not getattr(artifact, "generated", False)
-        or getattr(artifact, "path", None) is None
-    ):
+    if not getattr(artifact, "generated", False) or getattr(artifact, "path", None) is None:
         reason = getattr(artifact, "skip_reason", "") or "skipped"
-        return [
-            f"_{getattr(artifact, 'title', fallback_title)}: skipped ({reason})._",
-            "",
-        ]
+        return [f"_{getattr(artifact, 'title', fallback_title)}: skipped ({reason})._", ""]
     prefix = asset_prefix.rstrip("/")
     filename = artifact.path.name
     rel = f"{prefix}/{filename}" if prefix else filename
@@ -97,28 +94,16 @@ def render_plot_markdown(
 
 
 def render_exit_code_table() -> str:
-    df = pd.DataFrame(
-        [
-            {"code": code, "name": name, "meaning": meaning}
-            for code, name, meaning in EXIT_CODE_TABLE
-        ]
+    lines = ["| code | name | meaning |", "| --- | --- | --- |"]
+    lines.extend(
+        f"| {code} | {name} | {meaning} |" for code, name, meaning in EXIT_CODE_TABLE
     )
-    return dataframe_to_markdown(df)
-
-
-_FRAGMENTS_DIR = Path("src/assets/fragments")
-DATA_FRAGMENT_PATH = _FRAGMENTS_DIR / "data.md"
-PREPROCESS_FRAGMENT_PATH = _FRAGMENTS_DIR / "preprocess.md"
-COMBINED_REPORT_PATH = Path("src/data/README.md")
+    return "\n".join(lines)
 
 
 def relative_asset_prefix(assets_dir: Path, doc_dir: Path) -> str:
     rel = os.path.relpath(Path(assets_dir).resolve(), Path(doc_dir).resolve())
     return Path(rel).as_posix()
-
-
-def write_fragment(markdown: str, output_path: Path) -> Path:
-    return write_text_file(markdown, output_path)
 
 
 def _read_fragment_or_notice(fragment_path: Path, title: str, cli_command: str) -> str:

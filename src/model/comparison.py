@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -8,19 +9,13 @@ from typing import Any, cast
 
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed
+from sklearn.base import clone
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (
-    accuracy_score,
-    confusion_matrix,
-    f1_score,
-    precision_score,
-    recall_score,
-    roc_auc_score,
-)
-from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
+from sklearn.model_selection import StratifiedKFold
 from sklearn.neighbors import KNeighborsClassifier
-from sklearn.pipeline import Pipeline
 from sklearn.svm import LinearSVC
 from sklearn.tree import DecisionTreeClassifier
 
@@ -30,18 +25,18 @@ from src.common.validation import to_float
 from src.model.baseline import (
     PreparedSplits,
     build_preprocessor,
-    load_split_folder,
     prepare_splits,
+    score_binary_estimator,
 )
 
 DEFAULT_CV_TEST_GAP_THRESHOLD = 0.01
 DEFAULT_OVERFIT_GAP_THRESHOLD = 0.03
+_METRICS = ("accuracy", "precision", "recall", "f1")
 
 
 @dataclass(frozen=True)
 class ModelSpec:
     name: str
-    family: str
     scale_numeric: bool
     estimator: Any
 
@@ -68,119 +63,117 @@ def default_model_specs(random_state: int = 42) -> tuple[ModelSpec, ...]:
     return (
         ModelSpec(
             "Logistic Regression",
-            "Linear",
             True,
             LogisticRegression(max_iter=1000, random_state=seed),
         ),
-        ModelSpec(
-            "Decision Tree",
-            "Single Tree",
-            False,
-            DecisionTreeClassifier(random_state=seed),
-        ),
+        ModelSpec("Decision Tree", False, DecisionTreeClassifier(random_state=seed)),
         ModelSpec(
             "Random Forest",
-            "Bagging Ensemble",
             False,
             RandomForestClassifier(n_estimators=200, random_state=seed, n_jobs=-1),
         ),
         ModelSpec(
-            "Gradient Boosting",
-            "Boosting Ensemble",
-            False,
-            GradientBoostingClassifier(random_state=seed),
+            "Gradient Boosting", False, GradientBoostingClassifier(random_state=seed)
         ),
-        ModelSpec("Linear SVM", "Margin / Linear", True, LinearSVC(random_state=seed)),
+        ModelSpec("Linear SVM", True, LinearSVC(random_state=seed)),
         ModelSpec(
-            "KNN (k=15)",
-            "Distance-Based",
-            True,
-            KNeighborsClassifier(n_neighbors=15, n_jobs=-1),
+            "KNN (k=15)", True, KNeighborsClassifier(n_neighbors=15, n_jobs=-1)
         ),
     )
 
 
-def build_model_pipelines(
-    num_cols: list[str],
-    cat_cols: list[str],
-    random_state: int = 42,
-    specs: tuple[ModelSpec, ...] | None = None,
-) -> dict[str, Pipeline]:
-    active_specs = specs if specs is not None else default_model_specs(random_state)
-    return {
-        spec.name: Pipeline(
-            [
-                (
-                    "prep",
-                    build_preprocessor(
-                        num_cols, cat_cols, scale_numeric=spec.scale_numeric
-                    ),
-                ),
-                ("clf", spec.estimator),
-            ]
+def _pretransform_splits(
+    splits: PreparedSplits,
+    cv: StratifiedKFold,
+    scale_flags: set[bool],
+) -> tuple[
+    dict[bool, list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]],
+    dict[bool, tuple[np.ndarray, np.ndarray]],
+    np.ndarray,
+    np.ndarray,
+]:
+    y_train_np = splits.y_train.to_numpy(dtype=int)
+    y_test_np = splits.y_test.to_numpy(dtype=int)
+    fold_indices = list(cv.split(splits.x_train, y_train_np))
+    num_cols, cat_cols = list(splits.num_cols), list(splits.cat_cols)
+    fold_cache: dict[
+        bool, list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]
+    ] = {}
+    full_cache: dict[bool, tuple[np.ndarray, np.ndarray]] = {}
+    for scale in scale_flags:
+        folds: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
+        for tr_i, va_i in fold_indices:
+            prep = build_preprocessor(num_cols, cat_cols, scale_numeric=scale)
+            x_tr = np.ascontiguousarray(
+                prep.fit_transform(splits.x_train.iloc[tr_i]), dtype=float
+            )
+            x_va = np.ascontiguousarray(
+                prep.transform(splits.x_train.iloc[va_i]), dtype=float
+            )
+            folds.append((x_tr, y_train_np[tr_i], x_va, y_train_np[va_i]))
+        fold_cache[scale] = folds
+        prep_full = build_preprocessor(num_cols, cat_cols, scale_numeric=scale)
+        full_cache[scale] = (
+            np.ascontiguousarray(prep_full.fit_transform(splits.x_train), dtype=float),
+            np.ascontiguousarray(prep_full.transform(splits.x_test), dtype=float),
         )
-        for spec in active_specs
-    }
+    return fold_cache, full_cache, y_train_np, y_test_np
 
 
-def _compute_roc_auc(pipe: Pipeline, x_test: pd.DataFrame, y_test: pd.Series) -> float:
-    if hasattr(pipe, "predict_proba"):
-        scores = np.asarray(pipe.predict_proba(x_test), dtype=float)[:, 1]
-        return float(roc_auc_score(y_test, scores))
-    if hasattr(pipe, "decision_function"):
-        scores = np.asarray(pipe.decision_function(x_test), dtype=float)
-        return float(roc_auc_score(y_test, scores))
-    return float("nan")
+def _eval_fold(
+    estimator: Any,
+    x_tr: np.ndarray,
+    y_tr: np.ndarray,
+    x_va: np.ndarray,
+    y_va: np.ndarray,
+) -> tuple[float, float, float, float, float]:
+    est = cast(Any, clone(estimator))
+    est.fit(x_tr, y_tr)
+    p_va = np.asarray(est.predict(x_va), dtype=int)
+    p_tr = np.asarray(est.predict(x_tr), dtype=int)
+    zd = cast(Any, 0)
+    return (
+        float(accuracy_score(y_va, p_va)),
+        float(precision_score(y_va, p_va, zero_division=zd)),
+        float(recall_score(y_va, p_va, zero_division=zd)),
+        float(f1_score(y_va, p_va, zero_division=zd)),
+        float(f1_score(y_tr, p_tr, zero_division=zd)),
+    )
 
 
 def _evaluate_single_model(
-    name: str,
-    pipe: Pipeline,
-    splits: PreparedSplits,
-    cv: StratifiedKFold,
-) -> tuple[dict[str, object], np.ndarray]:
-    scoring = {
-        "accuracy": "accuracy",
-        "precision": "precision",
-        "recall": "recall",
-        "f1": "f1",
-    }
+    spec: ModelSpec,
+    folds: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]],
+    full_xy: tuple[np.ndarray, np.ndarray],
+    y_train_np: np.ndarray,
+    y_test_np: np.ndarray,
+) -> tuple[dict[str, object], tuple[tuple[int, int], tuple[int, int]]]:
     t0 = time.perf_counter()
-    cv_scores = cross_validate(
-        pipe,
-        splits.x_train,
-        splits.y_train,
-        cv=cv,
-        scoring=scoring,
-        return_train_score=True,
-        n_jobs=-1,
-    )
+    if len(y_train_np) < 2000 or getattr(spec.estimator, "n_jobs", None) == -1:
+        fold_res = [_eval_fold(spec.estimator, *fd) for fd in folds]
+    else:
+        n_jobs = min(len(folds), os.cpu_count() or 1)
+        prefer = "threads" if spec.name != "Gradient Boosting" else "processes"
+        fold_res = Parallel(n_jobs=n_jobs, prefer=prefer)(
+            delayed(_eval_fold)(spec.estimator, *fd) for fd in folds
+        )
     elapsed = time.perf_counter() - t0
-    pipe.fit(splits.x_train, splits.y_train)
-    y_pred = np.asarray(pipe.predict(splits.x_test), dtype=int)
-    row: dict[str, object] = {
-        "model": name,
-        "cv_accuracy_mean": float(np.mean(cv_scores["test_accuracy"])),
-        "cv_accuracy_std": float(np.std(cv_scores["test_accuracy"], ddof=1)),
-        "cv_precision_mean": float(np.mean(cv_scores["test_precision"])),
-        "cv_precision_std": float(np.std(cv_scores["test_precision"], ddof=1)),
-        "cv_recall_mean": float(np.mean(cv_scores["test_recall"])),
-        "cv_recall_std": float(np.std(cv_scores["test_recall"], ddof=1)),
-        "cv_f1_mean": float(np.mean(cv_scores["test_f1"])),
-        "cv_f1_std": float(np.std(cv_scores["test_f1"], ddof=1)),
-        "train_f1_mean": float(np.mean(cv_scores["train_f1"])),
-        "cv_seconds": round(elapsed, 2),
-        "test_accuracy": float(accuracy_score(splits.y_test, y_pred)),
-        "test_precision": float(
-            precision_score(splits.y_test, y_pred, zero_division=cast(Any, 0))
-        ),
-        "test_recall": float(
-            recall_score(splits.y_test, y_pred, zero_division=cast(Any, 0))
-        ),
-        "test_f1": float(f1_score(splits.y_test, y_pred, zero_division=cast(Any, 0))),
-        "test_roc_auc": _compute_roc_auc(pipe, splits.x_test, splits.y_test),
-    }
-    return row, y_pred
+    arr = np.asarray(fold_res, dtype=float)
+    x_tr_full, x_te_full = full_xy
+    est = cast(Any, clone(spec.estimator))
+    est.fit(x_tr_full, y_train_np)
+    test_metrics, _, cm_tuple = score_binary_estimator(est, x_te_full, y_test_np)
+    row: dict[str, object] = {"model": spec.name}
+    for idx, metric in enumerate(_METRICS):
+        vals = arr[:, idx]
+        row[f"cv_{metric}_mean"] = float(np.mean(vals))
+        row[f"cv_{metric}_std"] = float(np.std(vals, ddof=1))
+    row["train_f1_mean"] = float(np.mean(arr[:, 4]))
+    row["cv_seconds"] = round(elapsed, 2)
+    for metric in _METRICS:
+        row[f"test_{metric}"] = test_metrics[metric]
+    row["test_roc_auc"] = test_metrics["roc_auc"]
+    return row, cm_tuple
 
 
 def _add_gap_and_flag_columns(
@@ -188,23 +181,20 @@ def _add_gap_and_flag_columns(
     cv_test_gap_threshold: float,
     overfit_gap_threshold: float,
 ) -> pd.DataFrame:
-    out = df.copy()
-    for metric in ("accuracy", "precision", "recall", "f1"):
-        out[f"{metric}_gap_cv_minus_test"] = (
-            out[f"cv_{metric}_mean"] - out[f"test_{metric}"]
-        )
-    gap_cols = [
-        f"{m}_gap_cv_minus_test" for m in ("accuracy", "precision", "recall", "f1")
-    ]
-    out["max_abs_cv_test_gap"] = out[gap_cols].abs().max(axis=1)
-    out["train_minus_cv_f1"] = out["train_f1_mean"] - out["cv_f1_mean"]
-    out["cv_test_flag"] = np.where(
-        out["max_abs_cv_test_gap"] >= cv_test_gap_threshold, "FLAG", "OK"
+    gap_cols = []
+    for metric in _METRICS:
+        col = f"{metric}_gap_cv_minus_test"
+        df[col] = df[f"cv_{metric}_mean"] - df[f"test_{metric}"]
+        gap_cols.append(col)
+    df["max_abs_cv_test_gap"] = df[gap_cols].abs().max(axis=1)
+    df["train_minus_cv_f1"] = df["train_f1_mean"] - df["cv_f1_mean"]
+    df["cv_test_flag"] = np.where(
+        df["max_abs_cv_test_gap"] >= cv_test_gap_threshold, "FLAG", "OK"
     )
-    out["overfit_flag"] = np.where(
-        out["train_minus_cv_f1"] >= overfit_gap_threshold, "OVERFIT", "OK"
+    df["overfit_flag"] = np.where(
+        df["train_minus_cv_f1"] >= overfit_gap_threshold, "OVERFIT", "OK"
     )
-    return out.sort_values("cv_f1_mean", ascending=False).reset_index(drop=True)
+    return df.sort_values("cv_f1_mean", ascending=False).reset_index(drop=True)
 
 
 def run_model_comparison(
@@ -227,38 +217,37 @@ def run_model_comparison(
             f"Minimum training class count ({min_class}) is less than n_splits ({n_splits})."
         )
     active_specs = specs if specs is not None else default_model_specs(random_state)
-    pipelines = build_model_pipelines(
-        list(splits.num_cols),
-        list(splits.cat_cols),
-        random_state=random_state,
-        specs=active_specs,
-    )
     cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+    fold_cache, full_cache, y_train_np, y_test_np = _pretransform_splits(
+        splits, cv, {s.scale_numeric for s in active_specs}
+    )
     rows: list[dict[str, object]] = []
-    preds: dict[str, np.ndarray] = {}
-    for name, pipe in pipelines.items():
+    cms: dict[str, tuple[tuple[int, int], tuple[int, int]]] = {}
+    for spec in active_specs:
         if on_model is not None:
-            on_model(name)
-        row, y_pred = _evaluate_single_model(name, pipe, splits, cv)
+            on_model(spec.name)
+        row, cm = _evaluate_single_model(
+            spec,
+            fold_cache[spec.scale_numeric],
+            full_cache[spec.scale_numeric],
+            y_train_np,
+            y_test_np,
+        )
         rows.append(row)
-        preds[name] = y_pred
+        cms[spec.name] = cm
     table = _add_gap_and_flag_columns(
         pd.DataFrame(rows), cv_test_gap_threshold, overfit_gap_threshold
     )
     selected_model = str(table.iloc[0]["model"])
-    cm = confusion_matrix(splits.y_test, preds[selected_model], labels=[0, 1])
     return ComparisonBundle(
         comparison_df=table,
         selected_model=selected_model,
-        selected_confusion_matrix=(
-            (int(cm[0, 0]), int(cm[0, 1])),
-            (int(cm[1, 0]), int(cm[1, 1])),
-        ),
+        selected_confusion_matrix=cms[selected_model],
         target_column=splits.target_column,
         train_rows=len(train_df),
         test_rows=len(test_df),
-        train_positive_rate=float(splits.y_train.mean()),
-        test_positive_rate=float(splits.y_test.mean()),
+        train_positive_rate=float(y_train_np.mean()),
+        test_positive_rate=float(y_test_np.mean()),
         n_features=len(splits.num_cols) + len(splits.cat_cols),
         n_splits=n_splits,
         random_state=random_state,
@@ -267,47 +256,28 @@ def run_model_comparison(
     )
 
 
-def run_comparison_from_dir(
-    splits_dir: Path,
-    target_column: str | None = None,
-    n_splits: int = 5,
-    random_state: int = 42,
-    specs: tuple[ModelSpec, ...] | None = None,
-    on_model: Callable[[str], None] | None = None,
-) -> ComparisonBundle:
-    train_df, test_df = load_split_folder(splits_dir)
-    return run_model_comparison(
-        train_df,
-        test_df,
-        target_column=target_column,
-        n_splits=n_splits,
-        random_state=random_state,
-        specs=specs,
-        on_model=on_model,
-    )
-
-
 def format_comparison_markdown(comparison_df: pd.DataFrame) -> str:
     lines = [
         "| Model | CV Accuracy | CV Precision | CV Recall | CV F1 | Test Acc | Test Prec | Test Rec | Test F1 | Test ROC-AUC | F1 Gap (CV-Test) | CV-Test Flag | Train-CV F1 Gap | Overfit Flag |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :---: | ---: | :---: |",
     ]
-    for _, r in comparison_df.iterrows():
+    for row in comparison_df.itertuples(index=False):
+        r = cast(Any, row)
         lines.append(
-            f"| {r['model']} "
-            f"| {to_float(r['cv_accuracy_mean']):.4f} ± {to_float(r['cv_accuracy_std']):.4f} "
-            f"| {to_float(r['cv_precision_mean']):.4f} ± {to_float(r['cv_precision_std']):.4f} "
-            f"| {to_float(r['cv_recall_mean']):.4f} ± {to_float(r['cv_recall_std']):.4f} "
-            f"| {to_float(r['cv_f1_mean']):.4f} ± {to_float(r['cv_f1_std']):.4f} "
-            f"| {to_float(r['test_accuracy']):.4f} "
-            f"| {to_float(r['test_precision']):.4f} "
-            f"| {to_float(r['test_recall']):.4f} "
-            f"| {to_float(r['test_f1']):.4f} "
-            f"| {to_float(r['test_roc_auc']):.4f} "
-            f"| {to_float(r['f1_gap_cv_minus_test']):+.4f} "
-            f"| {r['cv_test_flag']} "
-            f"| {to_float(r['train_minus_cv_f1']):+.4f} "
-            f"| {r['overfit_flag']} |"
+            f"| {r.model} "
+            f"| {to_float(r.cv_accuracy_mean):.4f} ± {to_float(r.cv_accuracy_std):.4f} "
+            f"| {to_float(r.cv_precision_mean):.4f} ± {to_float(r.cv_precision_std):.4f} "
+            f"| {to_float(r.cv_recall_mean):.4f} ± {to_float(r.cv_recall_std):.4f} "
+            f"| {to_float(r.cv_f1_mean):.4f} ± {to_float(r.cv_f1_std):.4f} "
+            f"| {to_float(r.test_accuracy):.4f} "
+            f"| {to_float(r.test_precision):.4f} "
+            f"| {to_float(r.test_recall):.4f} "
+            f"| {to_float(r.test_f1):.4f} "
+            f"| {to_float(r.test_roc_auc):.4f} "
+            f"| {to_float(r.f1_gap_cv_minus_test):+.4f} "
+            f"| {r.cv_test_flag} "
+            f"| {to_float(r.train_minus_cv_f1):+.4f} "
+            f"| {r.overfit_flag} |"
         )
     return "\n".join(lines) + "\n"
 

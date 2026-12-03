@@ -27,10 +27,6 @@ from src.common.errors import (
 from src.common.io import ensure_directory
 
 
-def get_console(stderr: bool = False) -> Console:
-    return Console(stderr=stderr)
-
-
 def configure_logging(
     log_dir: Path | None = None,
     logger_name: str = "agripak",
@@ -79,30 +75,20 @@ class CLISpec:
     default_log_dir: str = "log"
 
 
-def add_shared_arguments(parser: argparse.ArgumentParser, spec: CLISpec) -> None:
+def build_cli_parser(
+    spec: CLISpec,
+    configure_extra: Callable[[argparse.ArgumentParser], None] | None = None,
+) -> CLIArgumentParser:
+    parser = CLIArgumentParser(prog=spec.prog, description=spec.description, add_help=False)
     parser.add_argument("--input", type=Path, default=Path(spec.default_input))
     if spec.default_output is not None:
         parser.add_argument(
-            "--output",
-            "--output-dir",
-            dest="output",
-            type=Path,
-            default=Path(spec.default_output),
+            "--output", "--output-dir", dest="output", type=Path, default=Path(spec.default_output)
         )
     parser.add_argument("--log-dir", type=Path, default=Path(spec.default_log_dir))
     parser.add_argument("--debug", action="store_true", default=False)
     if "-h" not in parser._option_string_actions:
         parser.add_argument("-h", "--help", action="store_true", dest="show_help")
-
-
-def build_cli_parser(
-    spec: CLISpec,
-    configure_extra: Callable[[argparse.ArgumentParser], None] | None = None,
-) -> CLIArgumentParser:
-    parser = CLIArgumentParser(
-        prog=spec.prog, description=spec.description, add_help=False
-    )
-    add_shared_arguments(parser, spec)
     if configure_extra is not None:
         configure_extra(parser)
     return parser
@@ -137,7 +123,7 @@ def run_with_progress(
         TaskProgressColumn(),
         TimeElapsedColumn(),
         TimeRemainingColumn(),
-        console=get_console(stderr=True),
+        console=Console(stderr=True),
         transient=True,
     ) as progress:
         task_id = progress.add_task(description, total=total_f)
@@ -177,8 +163,7 @@ def run_cli_app(
     configure_extra: Callable[[argparse.ArgumentParser], None] | None = None,
     logger_name: str = "agripak",
 ) -> int:
-    out_console = get_console(stderr=False)
-    err_console = get_console(stderr=True)
+    out_console, err_console = Console(stderr=False), Console(stderr=True)
     logger: logging.Logger | None = None
     debug = False
     try:

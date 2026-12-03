@@ -57,9 +57,7 @@ def is_missing_scalar(value: object) -> bool:
 
 
 def is_identified(name: str | None, df: pd.DataFrame | None = None) -> bool:
-    if name is None:
-        return False
-    cleaned = str(name).strip()
+    cleaned = str(name).strip() if name is not None else ""
     if not cleaned or cleaned == UNIDENTIFIED:
         return False
     return cleaned in df.columns if df is not None else True
@@ -77,15 +75,14 @@ def ensure_not_overwriting_input(
 ) -> None:
     if input_path is None:
         return
-    resolved_out = Path(output_path).resolve()
-    resolved_in = Path(input_path).resolve()
+    resolved_out, resolved_in = Path(output_path).resolve(), Path(input_path).resolve()
     if resolved_in.is_file() and resolved_out == resolved_in:
         raise ReportWriteError(f"Refusing to overwrite input file '{resolved_in}'.")
-    if resolved_in.is_dir():
-        has_files = any(p.is_file() for p in resolved_in.iterdir())
-        if has_files and (
-            resolved_out == resolved_in or resolved_in in resolved_out.parents
-        ):
-            raise ReportWriteError(
-                f"Refusing to write inside raw input directory '{resolved_in}'."
-            )
+    if (
+        resolved_in.is_dir()
+        and any(p.is_file() for p in resolved_in.iterdir())
+        and (resolved_out == resolved_in or resolved_in in resolved_out.parents)
+    ):
+        raise ReportWriteError(
+            f"Refusing to write inside raw input directory '{resolved_in}'."
+        )
