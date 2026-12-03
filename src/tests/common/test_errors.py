@@ -1,6 +1,6 @@
 import pytest
 
-from src.common.core.errors import (
+from src.common.errors import (
     EXIT_CODE_TABLE,
     EXIT_SUCCESS,
     EXIT_UNEXPECTED,

@@ -19,15 +19,15 @@ from sklearn.metrics import (
 from sklearn.model_selection import StratifiedKFold, cross_validate
 from sklearn.pipeline import Pipeline
 
-from src.common.core.errors import InvalidArgumentError, TransformError
-from src.common.core.io import ensure_directory, save_dataframe, write_text_file
-from src.common.core.validation import (
+from src.common.errors import InvalidArgumentError, TransformError
+from src.common.io import ensure_directory, save_dataframe, write_text_file
+from src.common.validation import (
     as_series,
     require_non_empty,
     to_float,
     to_numeric_series,
 )
-from src.common.dataset.columns import (
+from src.common.schema import (
     DatasetSchema,
     extract_binary_target,
     infer_schema,

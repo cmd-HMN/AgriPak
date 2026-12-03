@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from src.common.report.plotting import PlotArtifact
+from src.common.plotting import PlotArtifact
 from src.data.plotting.charts_eda import (
     plot_binary_flag_counts,
     plot_categorical_counts,

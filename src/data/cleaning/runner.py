@@ -2,9 +2,9 @@ from collections.abc import Callable, Mapping
 
 import pandas as pd
 
-from src.common.core.errors import EmptyDataError
-from src.common.core.validation import DEFAULT_BINARY_MAP, DEFAULT_MISSING_TOKENS
-from src.common.dataset.columns import UNIDENTIFIED, infer_schema, resolve_drivers
+from src.common.errors import EmptyDataError
+from src.common.validation import DEFAULT_BINARY_MAP, DEFAULT_MISSING_TOKENS
+from src.common.schema import UNIDENTIFIED, infer_schema, resolve_drivers
 from src.data.cleaning.imputation import finalize_dtypes, handle_missing_and_duplicates
 from src.data.cleaning.sanitizers import (
     coerce_column_types,

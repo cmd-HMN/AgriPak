@@ -6,10 +6,10 @@ from pathlib import Path
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-from src.common.core.errors import InvalidArgumentError, TransformError
-from src.common.core.io import save_dataframe
-from src.common.core.validation import require_non_empty
-from src.common.dataset.columns import (
+from src.common.errors import InvalidArgumentError, TransformError
+from src.common.io import save_dataframe
+from src.common.validation import require_non_empty
+from src.common.schema import (
     DatasetSchema,
     extract_binary_target,
     infer_schema,

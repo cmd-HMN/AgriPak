@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src.common.core.errors import InputNotFoundError
+from src.common.errors import InputNotFoundError
 from src.model.baseline.logistic import (
     load_split_folder,
     run_baseline,

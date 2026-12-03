@@ -5,7 +5,7 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 
-from src.common.core.errors import (
+from src.common.errors import (
     EmptyDataError,
     InvalidArgumentError,
     MissingColumnError,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.common.dataset.columns import UNIDENTIFIED
+from src.common.schema import UNIDENTIFIED
 from src.data.analysis import AnalysisBundle
 from src.data.plotting import PlotArtifact
 from src.data.report.formatters import (

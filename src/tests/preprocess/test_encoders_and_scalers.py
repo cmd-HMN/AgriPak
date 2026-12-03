@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from src.common.core.errors import TransformError
+from src.common.errors import TransformError
 from src.preprocess.transforms.encoders import encode_categorical_columns
 from src.preprocess.transforms.scalers import scale_numeric_columns
 

@@ -2,19 +2,19 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from src.common.core.validation import (
+from src.common.validation import (
     as_series,
     require_non_empty,
     to_numeric_series,
 )
-from src.common.dataset.columns import (
+from src.common.schema import (
     DatasetSchema,
     extract_binary_target,
     infer_schema,
     series_to_float,
     series_to_text,
 )
-from src.common.dataset.stats import compute_cramers_v, compute_spearman_with_target
+from src.common.stats import compute_cramers_v, compute_spearman_with_target
 
 
 @dataclass(frozen=True)

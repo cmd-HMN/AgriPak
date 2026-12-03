@@ -4,14 +4,14 @@ from typing import Any, cast
 
 import pandas as pd
 
-from src.common.core.errors import (
+from src.common.errors import (
     EmptyDataError,
     InputNotFoundError,
     InvalidArgumentError,
     MalformedDataError,
     ReportWriteError,
 )
-from src.common.core.validation import ensure_not_overwriting_input
+from src.common.validation import ensure_not_overwriting_input
 
 SUPPORTED_EXTENSIONS: frozenset[str] = frozenset({".csv", ".tsv", ".json", ".parquet"})
 

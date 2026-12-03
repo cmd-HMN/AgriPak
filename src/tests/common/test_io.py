@@ -3,12 +3,12 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src.common.core.errors import (
+from src.common.errors import (
     EmptyDataError,
     InputNotFoundError,
     MalformedDataError,
 )
-from src.common.core.io import (
+from src.common.io import (
     ensure_directory,
     load_dataset,
     load_raw_text,

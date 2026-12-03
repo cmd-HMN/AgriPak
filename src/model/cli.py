@@ -18,7 +18,7 @@ from src.common.cli import (
     run_cli_app,
     run_with_progress,
 )
-from src.common.core.errors import EXIT_SUCCESS, InvalidArgumentError
+from src.common.errors import EXIT_SUCCESS, InvalidArgumentError
 
 _SPEC = CLISpec(
     prog="python -m src.model",
@@ -73,7 +73,7 @@ def _cmd_baseline(
         state["metrics"] = metrics
         if args.output is not None:
             tick("Saving metrics JSON", 15.0)
-            from src.common.core.io import write_text_file
+            from src.common.io import write_text_file
 
             out_path = (
                 Path(args.output)

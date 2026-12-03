@@ -1,8 +1,8 @@
 import pandas as pd
 
-from src.common.core.errors import EmptyDataError
-from src.common.core.validation import as_series, to_float, to_int, to_numeric_series
-from src.common.dataset.columns import UNIDENTIFIED, DatasetSchema, is_identified
+from src.common.errors import EmptyDataError
+from src.common.validation import as_series, to_float, to_int, to_numeric_series
+from src.common.schema import UNIDENTIFIED, DatasetSchema, is_identified
 from src.data.cleaning.types import CleaningAudit, _compact_int_dtype
 
 

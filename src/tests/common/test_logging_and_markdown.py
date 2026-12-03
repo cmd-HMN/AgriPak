@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.common.core.logging import configure_logging
-from src.common.report.markdown import (
+from src.common.cli import configure_logging
+from src.common.report import (
     dataframe_to_markdown,
     render_exit_code_table,
     render_plot_markdown,
@@ -27,7 +27,7 @@ def test_dataframe_to_markdown() -> None:
 
 
 def test_render_plot_markdown(tmp_path: Path) -> None:
-    from src.common.report.plotting import PlotArtifact
+    from src.common.plotting import PlotArtifact
 
     img = tmp_path / "plot.png"
     img.write_bytes(b"png")

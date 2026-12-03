@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import roc_auc_score
 
-from src.common.dataset.columns import DatasetSchema, is_identified
+from src.common.schema import DatasetSchema, is_identified
 from src.data.analysis.associations import compute_cramers_v
 from src.data.analysis.types import (
     CombinationResult,

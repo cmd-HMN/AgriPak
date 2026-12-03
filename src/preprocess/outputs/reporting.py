@@ -1,20 +1,20 @@
 from pathlib import Path
 
-from src.common.core.io import ensure_directory, write_text_file
-from src.common.core.validation import UNIDENTIFIED
-from src.common.report.assembler import (
+from src.common.io import ensure_directory, write_text_file
+from src.common.validation import UNIDENTIFIED
+from src.common.report import (
     COMBINED_REPORT_PATH,
     PREPROCESS_FRAGMENT_PATH,
     assemble_combined_report,
     relative_asset_prefix,
     write_fragment,
 )
-from src.common.report.markdown import (
+from src.common.report import (
     append_markdown_table,
     render_exit_code_table,
     render_plot_markdown,
 )
-from src.common.report.plotting import PlotArtifact
+from src.common.plotting import PlotArtifact
 from src.preprocess.modeling.workflow import PreprocessBundle
 
 

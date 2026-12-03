@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from src.common.core.validation import as_series, to_float, to_numeric_series
+from src.common.validation import as_series, to_float, to_numeric_series
 
 
 def compute_cramers_v_with_pvalue(

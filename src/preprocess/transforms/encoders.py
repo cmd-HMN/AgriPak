@@ -6,9 +6,9 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder
 
-from src.common.core.errors import TransformError
-from src.common.core.validation import as_series, require_non_empty
-from src.common.dataset.columns import series_to_text
+from src.common.errors import TransformError
+from src.common.validation import as_series, require_non_empty
+from src.common.schema import series_to_text
 
 
 @dataclass(frozen=True)

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 
-from src.common.report.plotting import (
+from src.common.plotting import (
     PlotSpec,
     create_grid,
     draw_barh,

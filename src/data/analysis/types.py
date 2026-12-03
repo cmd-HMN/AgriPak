@@ -6,7 +6,7 @@ from typing import Any, cast
 
 import pandas as pd
 
-from src.common.dataset.columns import (
+from src.common.schema import (
     UNIDENTIFIED,
     DatasetSchema,
     is_identified,

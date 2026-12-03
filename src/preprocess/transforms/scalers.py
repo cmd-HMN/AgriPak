@@ -6,9 +6,9 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import MinMaxScaler, RobustScaler, StandardScaler
 
-from src.common.core.errors import TransformError
-from src.common.core.validation import as_series, require_non_empty, to_numeric_series
-from src.common.dataset.columns import apply_to_columns
+from src.common.errors import TransformError
+from src.common.validation import as_series, require_non_empty, to_numeric_series
+from src.common.schema import apply_to_columns
 
 
 @dataclass(frozen=True)

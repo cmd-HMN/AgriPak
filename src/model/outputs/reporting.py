@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.common.core.io import ensure_directory, write_text_file
-from src.common.core.validation import to_float
-from src.common.report.assembler import relative_asset_prefix, write_fragment
-from src.common.report.markdown import render_exit_code_table, render_plot_markdown
-from src.common.report.plotting import PlotArtifact
+from src.common.io import ensure_directory, write_text_file
+from src.common.validation import to_float
+from src.common.report import relative_asset_prefix, write_fragment
+from src.common.report import render_exit_code_table, render_plot_markdown
+from src.common.plotting import PlotArtifact
 from src.model.comparison.evaluate import ComparisonBundle, format_comparison_markdown
 
 

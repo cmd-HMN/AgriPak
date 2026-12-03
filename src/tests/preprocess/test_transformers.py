@@ -22,7 +22,7 @@ def test_engineer_features_unidentified_fallback() -> None:
 
 
 def test_engineer_features_excludes_binary_target(prep_df: pd.DataFrame) -> None:
-    from src.common.dataset.columns import infer_schema
+    from src.common.schema import infer_schema
 
     schema = infer_schema(prep_df)
     res = engineer_features(prep_df, schema)

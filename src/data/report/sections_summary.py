@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.common.dataset.columns import UNIDENTIFIED, is_identified
-from src.common.report.markdown import dataframe_to_markdown
+from src.common.schema import UNIDENTIFIED, is_identified
+from src.common.report import dataframe_to_markdown
 from src.data.analysis import AnalysisBundle
 from src.data.cleaning import CleaningResult
 from src.data.plotting import PlotArtifact

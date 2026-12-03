@@ -13,7 +13,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.svm import LinearSVC
 from sklearn.tree import DecisionTreeClassifier
 
-from src.common.core.errors import TransformError
+from src.common.errors import TransformError
 
 
 @dataclass(frozen=True)

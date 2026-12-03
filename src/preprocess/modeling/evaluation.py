@@ -4,12 +4,12 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedKFold, cross_val_score
 
-from src.common.core.validation import (
+from src.common.validation import (
     as_series,
     require_non_empty,
     to_numeric_series,
 )
-from src.common.dataset.columns import (
+from src.common.schema import (
     DatasetSchema,
     extract_binary_target,
     infer_schema,

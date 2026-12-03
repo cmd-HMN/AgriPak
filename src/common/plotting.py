@@ -12,7 +12,7 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
-from src.common.core.io import ensure_directory
+from src.common.io import ensure_directory
 
 
 @dataclass(frozen=True)

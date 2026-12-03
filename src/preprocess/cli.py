@@ -13,7 +13,7 @@ from src.common.cli import (
     run_cli_app,
     run_with_progress,
 )
-from src.common.core.errors import EXIT_SUCCESS, InvalidArgumentError
+from src.common.errors import EXIT_SUCCESS, InvalidArgumentError
 
 _DEFAULT_OUT = Path("src/preprocess")
 _DEFAULT_ASSETS = Path("src/preprocess/assets")
@@ -76,8 +76,8 @@ def _run_and_report(
 
     def _run(tick: Any) -> None:
         tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset
-        from src.common.report.assembler import relative_asset_prefix
+        from src.common.io import load_dataset
+        from src.common.report import relative_asset_prefix
         from src.preprocess.modeling.workflow import run_preprocess_pipeline
         from src.preprocess.outputs.feature_charts import generate_preprocess_plots
         from src.preprocess.outputs.reporting import generate_preprocess_reports
@@ -126,7 +126,7 @@ def _cmd_transform(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules")
-        from src.common.core.io import load_dataset, save_dataframe
+        from src.common.io import load_dataset, save_dataframe
         from src.preprocess.transforms.transformers import engineer_features
 
         tick("Engineering features")
@@ -151,8 +151,8 @@ def _cmd_encode(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules")
-        from src.common.core.io import load_dataset
-        from src.common.dataset.columns import infer_schema
+        from src.common.io import load_dataset
+        from src.common.schema import infer_schema
         from src.preprocess.transforms.encoders import encode_categorical_columns
 
         tick("Encoding categoricals")
@@ -181,8 +181,8 @@ def _cmd_scale(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules")
-        from src.common.core.io import load_dataset
-        from src.common.dataset.columns import infer_schema
+        from src.common.io import load_dataset
+        from src.common.schema import infer_schema
         from src.preprocess.transforms.scalers import scale_numeric_columns
 
         tick("Scaling numerics")
@@ -211,8 +211,8 @@ def _cmd_select(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules")
-        from src.common.core.io import load_dataset
-        from src.common.dataset.columns import infer_schema
+        from src.common.io import load_dataset
+        from src.common.schema import infer_schema
         from src.preprocess.transforms.selection import select_features
         from src.preprocess.transforms.transformers import engineer_features
 
@@ -239,8 +239,8 @@ def _cmd_evaluate(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules")
-        from src.common.core.io import load_dataset
-        from src.common.dataset.columns import infer_schema
+        from src.common.io import load_dataset
+        from src.common.schema import infer_schema
         from src.preprocess.modeling.evaluation import evaluate_feature_sets
         from src.preprocess.transforms.selection import select_features
         from src.preprocess.transforms.transformers import engineer_features
@@ -270,7 +270,7 @@ def _cmd_plot(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules")
-        from src.common.core.io import load_dataset
+        from src.common.io import load_dataset
         from src.preprocess.modeling.workflow import run_preprocess_pipeline
         from src.preprocess.outputs.feature_charts import generate_preprocess_plots
 
@@ -314,7 +314,7 @@ def _cmd_split(args: argparse.Namespace, console: Console) -> int:
 
     def _run(tick: Any) -> None:
         tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset
+        from src.common.io import load_dataset
         from src.preprocess.modeling.splitting import (
             save_train_test_split,
             split_train_test,

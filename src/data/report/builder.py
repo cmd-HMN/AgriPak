@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.common.report.assembler import (
+from src.common.report import (
     COMBINED_REPORT_PATH,
     DATA_FRAGMENT_PATH,
     PREPROCESS_FRAGMENT_PATH,

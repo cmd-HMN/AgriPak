@@ -1,6 +1,6 @@
 import pandas as pd
 
-from src.common.dataset.columns import infer_schema
+from src.common.schema import infer_schema
 from src.preprocess.modeling.builders import build_column_transformer
 from src.preprocess.transforms.selection import select_features
 

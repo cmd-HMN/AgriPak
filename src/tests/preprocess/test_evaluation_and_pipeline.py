@@ -1,6 +1,6 @@
 import pandas as pd
 
-from src.common.dataset.columns import infer_schema
+from src.common.schema import infer_schema
 from src.preprocess.modeling.evaluation import evaluate_feature_sets
 from src.preprocess.modeling.workflow import run_preprocess_pipeline
 from src.preprocess.transforms.selection import select_features

@@ -1,6 +1,6 @@
 import pandas as pd
 
-from src.common.dataset.stats import (
+from src.common.stats import (
     compute_cramers_v,
     compute_numeric_shape_metrics,
     compute_spearman_with_target,

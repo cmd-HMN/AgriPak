@@ -2,7 +2,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from src.common.report.assembler import assemble_combined_report
+from src.common.report import assemble_combined_report
 
 
 def test_assemble_combined_report_variants(tmp_path: Path) -> None:
@@ -55,7 +55,7 @@ def test_common_report_cli(tmp_path: Path) -> None:
         [
             sys.executable,
             "-m",
-            "src.common.report.assembler",
+            "src.common.report",
             "--data-fragment",
             str(data_frag),
             "--preprocess-fragment",

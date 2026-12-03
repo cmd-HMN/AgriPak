@@ -5,9 +5,9 @@ from typing import cast
 
 import pandas as pd
 
-from src.common.core.errors import AnalysisError
-from src.common.core.validation import compute_min_subgroup_size
-from src.common.dataset.columns import (
+from src.common.errors import AnalysisError
+from src.common.validation import compute_min_subgroup_size
+from src.common.schema import (
     UNIDENTIFIED,
     DatasetSchema,
     is_identified,

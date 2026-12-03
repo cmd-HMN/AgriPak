@@ -1,7 +1,7 @@
 import pandas as pd
 
-from src.common.core.validation import UNIDENTIFIED
-from src.common.dataset.columns import (
+from src.common.validation import UNIDENTIFIED
+from src.common.schema import (
     apply_to_columns,
     get_drivers,
     infer_schema,

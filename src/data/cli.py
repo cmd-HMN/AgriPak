@@ -16,7 +16,7 @@ from src.common.cli import (
     run_cli_app,
     run_with_progress,
 )
-from src.common.core.errors import EXIT_SUCCESS, InvalidArgumentError
+from src.common.errors import EXIT_SUCCESS, InvalidArgumentError
 
 _SPEC = CLISpec(
     prog="python -m src.data",
@@ -61,7 +61,7 @@ def _cmd_audit(
 
     def _run(tick: Any) -> None:
         tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset
+        from src.common.io import load_dataset
         from src.data.analysis import audit_data_quality
 
         tick("Loading dataset", 20.0)
@@ -94,7 +94,7 @@ def _cmd_clean(
 
     def _run(tick: Any) -> None:
         tick("Loading modules", 0.0)
-        from src.common.core.io import load_dataset, save_dataframe
+        from src.common.io import load_dataset, save_dataframe
         from src.data.cleaning import clean_dataset
 
         tick("Loading dataset", 15.0)
@@ -129,7 +129,7 @@ def _run_pipeline_stages(
     make_report: bool = False,
 ) -> dict[str, Any]:
     tick("Loading modules", 0.0)
-    from src.common.core.io import load_dataset, save_dataframe
+    from src.common.io import load_dataset, save_dataframe
     from src.data.analysis import run_full_analysis
     from src.data.cleaning import clean_dataset
     from src.data.plotting import generate_all_plots

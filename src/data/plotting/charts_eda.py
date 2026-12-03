@@ -8,8 +8,8 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 
-from src.common.dataset.columns import DatasetSchema, is_identified
-from src.common.report.plotting import PlotArtifact
+from src.common.schema import DatasetSchema, is_identified
+from src.common.plotting import PlotArtifact
 from src.data.plotting.chart_helpers import (
     _barh,
     _baseline,

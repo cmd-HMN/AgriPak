@@ -10,7 +10,7 @@ import pytest
 from sklearn.linear_model import LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
 
-from src.common.core.errors import InvalidArgumentError, TransformError
+from src.common.errors import InvalidArgumentError, TransformError
 from src.model.comparison.evaluate import (
     format_comparison_markdown,
     run_model_comparison,

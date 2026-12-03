@@ -4,7 +4,7 @@ from typing import cast
 
 import pandas as pd
 
-from src.common.core.validation import (
+from src.common.validation import (
     DEFAULT_BINARY_MAP,
     DEFAULT_MISSING_TOKENS,
     UNIDENTIFIED,

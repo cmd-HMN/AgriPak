@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src.common.core.errors import InvalidArgumentError, TransformError
+from src.common.errors import InvalidArgumentError, TransformError
 from src.preprocess.modeling.splitting import save_train_test_split, split_train_test
 
 

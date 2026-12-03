@@ -9,14 +9,14 @@ import pandas as pd
 import seaborn as sns
 from matplotlib.axes import Axes
 
-from src.common.dataset.columns import (
+from src.common.schema import (
     UNIDENTIFIED,
     DatasetSchema,
     get_drivers,
     is_identified,
     resolve_drivers,
 )
-from src.common.report.plotting import PlotArtifact, qcut_series
+from src.common.plotting import PlotArtifact, qcut_series
 from src.data.analysis import CombinationResult
 from src.data.plotting.chart_helpers import (
     _barh,

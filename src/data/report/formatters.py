@@ -7,8 +7,8 @@ from typing import Any, cast
 
 import pandas as pd
 
-from src.common.dataset.columns import UNIDENTIFIED, DatasetSchema
-from src.common.report.markdown import dataframe_to_markdown
+from src.common.schema import UNIDENTIFIED, DatasetSchema
+from src.common.report import dataframe_to_markdown
 from src.data.analysis import AnalysisBundle
 from src.data.cleaning import CleaningResult
 from src.data.plotting import PlotArtifact

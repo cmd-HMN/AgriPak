@@ -6,8 +6,8 @@ from typing import cast
 import numpy as np
 import pandas as pd
 
-from src.common.core.validation import DEFAULT_MISSING_TOKENS
-from src.common.dataset.stats import (
+from src.common.validation import DEFAULT_MISSING_TOKENS
+from src.common.stats import (
     compute_numeric_shape_metrics as compute_numeric_shape_metrics,
 )
 from src.data.analysis.types import (

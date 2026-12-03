@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.common.report.plotting import PlotArtifact, PlotSpec, run_plot_jobs
+from src.common.plotting import PlotArtifact, PlotSpec, run_plot_jobs
 from src.data.analysis import AnalysisBundle
 from src.data.plotting.charts_eda import (
     plot_binary_flag_counts,

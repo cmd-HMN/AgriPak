@@ -1,6 +1,6 @@
 import pandas as pd
 
-from src.common.dataset.columns import infer_schema, resolve_drivers
+from src.common.schema import infer_schema, resolve_drivers
 from src.data.analysis import run_full_analysis
 
 

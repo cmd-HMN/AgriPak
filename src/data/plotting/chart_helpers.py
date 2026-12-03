@@ -5,7 +5,7 @@ from typing import Any, cast
 
 import pandas as pd
 
-from src.common.report.plotting import (
+from src.common.plotting import (
     PlotArtifact,
     PlotSpec,
     create_grid,

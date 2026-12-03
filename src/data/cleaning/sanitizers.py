@@ -3,7 +3,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
-from src.common.core.validation import (
+from src.common.validation import (
     DEFAULT_BINARY_MAP,
     DEFAULT_MISSING_TOKENS,
     as_series,
@@ -11,7 +11,7 @@ from src.common.core.validation import (
     to_int,
     to_numeric_series,
 )
-from src.common.dataset.columns import UNIDENTIFIED, DatasetSchema
+from src.common.schema import UNIDENTIFIED, DatasetSchema
 from src.data.cleaning.types import CleaningAudit
 
 

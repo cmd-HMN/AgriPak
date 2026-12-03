@@ -1,4 +1,4 @@
-from src.common.core.errors import PipelineError, TransformError
+from src.common.errors import PipelineError, TransformError
 
 
 def test_transform_error_exit_code() -> None:

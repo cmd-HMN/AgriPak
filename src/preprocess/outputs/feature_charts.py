@@ -5,9 +5,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from src.common.core.validation import UNIDENTIFIED, as_series, to_numeric_series
-from src.common.dataset.columns import extract_binary_target
-from src.common.report.plotting import (
+from src.common.validation import UNIDENTIFIED, as_series, to_numeric_series
+from src.common.schema import extract_binary_target
+from src.common.plotting import (
     PlotArtifact,
     PlotSpec,
     create_grid,

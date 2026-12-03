@@ -7,8 +7,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from src.common.dataset.columns import is_identified
-from src.common.dataset.stats import compute_cramers_v_with_pvalue
+from src.common.schema import is_identified
+from src.common.stats import compute_cramers_v_with_pvalue
 from src.data.analysis.types import (
     _binary_target,
     _flt,

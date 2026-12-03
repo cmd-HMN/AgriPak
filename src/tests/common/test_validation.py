@@ -4,13 +4,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.common.core.errors import (
+from src.common.errors import (
     EmptyDataError,
     InvalidArgumentError,
     MissingColumnError,
     ReportWriteError,
 )
-from src.common.core.validation import (
+from src.common.validation import (
     UNIDENTIFIED,
     compute_min_subgroup_size,
     ensure_not_overwriting_input,

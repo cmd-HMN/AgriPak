@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from sklearn.metrics import ConfusionMatrixDisplay
 
-from src.common.report.plotting import (
+from src.common.plotting import (
     PlotArtifact,
     PlotSpec,
     finish_plot,

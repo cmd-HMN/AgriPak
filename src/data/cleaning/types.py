@@ -3,9 +3,9 @@ from dataclasses import asdict, dataclass, field
 import numpy as np
 import pandas as pd
 
-from src.common.core.validation import to_float, to_int
-from src.common.dataset.columns import DatasetSchema
-from src.common.report.markdown import dataframe_to_markdown
+from src.common.validation import to_float, to_int
+from src.common.schema import DatasetSchema
+from src.common.report import dataframe_to_markdown
 
 
 @dataclass
