@@ -30,6 +30,33 @@ def compute_cramers_v(left: pd.Series, right: pd.Series) -> float:
     return compute_cramers_v_with_pvalue(left, right)[0]
 
 
+def spearman_pair(
+    x: pd.Series | np.ndarray, y: pd.Series | np.ndarray
+) -> tuple[int, float, float] | None:
+    x_arr = (
+        np.asarray(x, dtype=float)
+        if isinstance(x, np.ndarray)
+        else to_numeric_series(x).to_numpy(dtype=float)
+    )
+    y_arr = (
+        np.asarray(y, dtype=float)
+        if isinstance(y, np.ndarray)
+        else to_numeric_series(y).to_numpy(dtype=float)
+    )
+    mask = np.isfinite(x_arr) & np.isfinite(y_arr)
+    n = int(mask.sum())
+    if n < 3:
+        return None
+    xv, yv = x_arr[mask], y_arr[mask]
+    if xv.min() == xv.max() or yv.min() == yv.max():
+        return None
+    res = stats.spearmanr(xv, yv)
+    rho = to_float(res[0], float("nan"))
+    if math.isnan(rho):
+        return None
+    return n, rho, to_float(res[1], 1.0)
+
+
 def compute_spearman_with_target(
     df: pd.DataFrame,
     cols: list[str],
@@ -41,30 +68,21 @@ def compute_spearman_with_target(
         else target_series.reindex(df.index)
     )
     y_arr = to_numeric_series(aligned).to_numpy(dtype=float)
-    y_ok = np.isfinite(y_arr)
     rows: list[dict[str, object]] = []
     for col in cols:
         if col not in df.columns:
             continue
-        x_arr = to_numeric_series(as_series(df, col)).to_numpy(dtype=float)
-        mask = y_ok & np.isfinite(x_arr)
-        n = int(mask.sum())
-        if n < 3:
+        pair = spearman_pair(as_series(df, col), y_arr)
+        if pair is None:
             continue
-        xv, yv = x_arr[mask], y_arr[mask]
-        if xv.min() == xv.max() or yv.min() == yv.max():
-            continue
-        res = stats.spearmanr(xv, yv)
-        rho = to_float(res[0], float("nan"))
-        if math.isnan(rho):
-            continue
+        n, rho, p_value = pair
         rows.append(
             {
                 "column": col,
                 "n": n,
                 "spearman_rho": rho,
                 "abs_spearman": abs(rho),
-                "p_value": to_float(res[1], 1.0),
+                "p_value": p_value,
             }
         )
     if not rows:

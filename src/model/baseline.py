@@ -24,14 +24,10 @@ from src.common.errors import InputNotFoundError, TransformError
 from src.common.io import load_dataset
 from src.common.schema import extract_binary_target, infer_schema, series_to_text
 from src.common.validation import (
-    DEFAULT_BINARY_MAP,
-    DEFAULT_MISSING_TOKENS,
     as_series,
     require_non_empty,
     to_numeric_series,
 )
-
-_NON_CAT_TOKENS = DEFAULT_MISSING_TOKENS | DEFAULT_BINARY_MAP.keys()
 
 
 @dataclass(frozen=True)
@@ -69,50 +65,6 @@ def load_split_folder(splits_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     return load_dataset(train_path), load_dataset(test_path)
 
 
-def _fast_classify_columns(
-    train_df: pd.DataFrame,
-    test_df: pd.DataFrame,
-    target: str,
-) -> tuple[list[str], list[str]] | None:
-    cont, disc, bins, cats = [], [], [], []
-    for col in (str(c) for c in train_df.columns):
-        if col == target or col not in test_df.columns:
-            continue
-        s = as_series(train_df, col)
-        if pd.api.types.is_bool_dtype(s.dtype):
-            if int(s.nunique(dropna=True)) == 2:
-                bins.append(col)
-            continue
-        if pd.api.types.is_numeric_dtype(s.dtype):
-            vals = to_numeric_series(s).dropna()
-            nu = int(vals.nunique())
-            if nu == 2:
-                bins.append(col)
-            elif nu > 2:
-                is_disc = nu <= 20 and (
-                    pd.api.types.is_integer_dtype(s.dtype) or bool((vals % 1 == 0).all())
-                )
-                (disc if is_disc else cont).append(col)
-            continue
-        if pd.api.types.is_datetime64_any_dtype(s.dtype):
-            continue
-        uniq = s.dropna().unique()
-        if len(uniq) == 0:
-            continue
-        if len(uniq) > 80:
-            return None
-        vals = pd.Series(list(uniq), dtype="string").str.strip()
-        if (
-            bool((vals == "").any())
-            or bool(vals.str.lower().isin(_NON_CAT_TOKENS).any())
-            or bool(to_numeric_series(vals).notna().any())
-            or (float(vals.str.len().mean()) > 48.0 and len(vals) > 20)
-        ):
-            return None
-        cats.append(col)
-    return cont + disc + bins, cats
-
-
 def _prepare_frame(
     df: pd.DataFrame,
     num_cols: list[str],
@@ -135,30 +87,18 @@ def prepare_splits(
 ) -> PreparedSplits:
     require_non_empty(train_df, "train_df")
     require_non_empty(test_df, "test_df")
-    target = target_column
-    fast_cols = (
-        _fast_classify_columns(train_df, test_df, target)
-        if target and target in train_df.columns and target in test_df.columns
-        else None
-    )
-    if fast_cols is None:
-        schema = infer_schema(train_df, target_column=target_column)
-        target = target_column or schema.target_column
-        if not target or target not in train_df.columns or target not in test_df.columns:
-            raise TransformError(
-                "Target column could not be identified in both train and test splits."
-            )
-        common_num = [
-            c
-            for c in dict.fromkeys(list(schema.numeric_columns) + list(schema.binary_columns))
-            if c in test_df.columns and c != target
-        ]
-        common_cat = [
-            c for c in dict.fromkeys(schema.categorical) if c in test_df.columns and c != target
-        ]
-    else:
-        common_num, common_cat = fast_cols
-    assert target is not None
+    schema = infer_schema(train_df, target_column=target_column, resolve_driver_ranks=False)
+    target = target_column or schema.target_column
+    if not target or target not in train_df.columns or target not in test_df.columns:
+        raise TransformError(
+            "Target column could not be identified in both train and test splits."
+        )
+    common_num = [
+        c
+        for c in schema.numeric_columns + schema.binary_columns
+        if c in test_df.columns and c != target
+    ]
+    common_cat = [c for c in schema.categorical if c in test_df.columns and c != target]
     y_train, y_test = extract_binary_target(train_df, target), extract_binary_target(test_df, target)
     if (
         bool(y_train.isna().any())

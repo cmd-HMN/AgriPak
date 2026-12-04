@@ -18,30 +18,10 @@ from src.common.schema import extract_binary_target
 from src.common.validation import UNIDENTIFIED, as_series, to_numeric_series
 from src.preprocess.pipeline import PreprocessBundle
 
-_SPEC_ENG = PlotSpec(
-    "engineered_features",
-    "engineered_features.png",
-    "Engineered Feature Distributions",
-    "Distributions of engineered risk signals",
-)
-_SPEC_SIG = PlotSpec(
-    "signal_sum_risk",
-    "signal_sum_risk.png",
-    "Target Rate by Binary Signal Sum",
-    "Positive rate across active binary flags",
-)
-_SPEC_DRV = PlotSpec(
-    "driver_by_signal_curves",
-    "driver_by_signal_curves.png",
-    "Primary Driver Risk Curves by Signal Sum",
-    "Primary driver risk curves",
-)
-_SPEC_CV = PlotSpec(
-    "cv_model_comparison",
-    "cv_model_comparison.png",
-    "5-Fold CV ROC-AUC Comparison",
-    "5-fold CV ROC-AUC comparison",
-)
+_SPEC_ENG = PlotSpec("engineered_features", "engineered_features.png", "Engineered Feature Distributions", "Distributions of engineered risk signals")
+_SPEC_SIG = PlotSpec("signal_sum_risk", "signal_sum_risk.png", "Target Rate by Binary Signal Sum", "Positive rate across active binary flags")
+_SPEC_DRV = PlotSpec("driver_by_signal_curves", "driver_by_signal_curves.png", "Primary Driver Risk Curves by Signal Sum", "Primary driver risk curves")
+_SPEC_CV = PlotSpec("cv_model_comparison", "cv_model_comparison.png", "5-Fold CV ROC-AUC Comparison", "5-fold CV ROC-AUC comparison")
 
 
 def _plot_engineered_features(bundle: PreprocessBundle, out_dir: Path) -> PlotArtifact:
@@ -69,12 +49,7 @@ def _plot_signal_sum_risk(
         .agg(target=("target", "mean"))
     )
     fig, ax = plt.subplots(figsize=(8, 4.5))
-    ax.bar(
-        grouped[sig_col].astype(str),
-        np.asarray(grouped["target"], dtype=float) * 100.0,
-        color="#c53030",
-        alpha=0.85,
-    )
+    ax.bar(grouped[sig_col].astype(str), np.asarray(grouped["target"], dtype=float) * 100.0, color="#c53030", alpha=0.85)
     ax.set_xlabel(sig_col)
     ax.set_ylabel("Positive Rate (%)")
     ax.set_title(_SPEC_SIG.title)
@@ -85,36 +60,22 @@ def _plot_signal_sum_risk(
 def _plot_driver_by_signal_curves(
     bundle: PreprocessBundle, out_dir: Path, y_target: pd.Series | None
 ) -> PlotArtifact:
-    driver = bundle.engineered.primary_driver
-    sig_col = bundle.engineered.signal_sum_col
-    if y_target is None or driver == UNIDENTIFIED or driver not in bundle.engineered.df.columns:
+    driver, sig_col, df = bundle.engineered.primary_driver, bundle.engineered.signal_sum_col, bundle.engineered.df
+    if y_target is None or driver == UNIDENTIFIED or driver not in df.columns:
         return skip_plot(_SPEC_DRV, "Missing target or primary driver")
-    work = pd.DataFrame(
-        {
-            "driver_bin": qcut_series(
-                to_numeric_series(as_series(bundle.engineered.df, driver)), q=5
-            ),
-            "sig_bucket": np.where(
-                bundle.engineered.df[sig_col] == 0, "0 signals", "1+ signals"
-            ),
-            "target": y_target,
-        }
-    ).dropna()
+    work = pd.DataFrame({
+        "driver_bin": qcut_series(to_numeric_series(as_series(df, driver)), q=5),
+        "sig_bucket": np.where(df[sig_col] == 0, "0 signals", "1+ signals"),
+        "target": y_target,
+    }).dropna()
     if work.empty:
         return skip_plot(_SPEC_DRV, "Insufficient data for driver curves")
     fig, ax = plt.subplots(figsize=(8, 4.5))
     labels: list[str] = []
     for label, sub in work.groupby("sig_bucket"):
-        rates = sub.groupby("driver_bin", observed=False, as_index=False).agg(
-            target=("target", "mean")
-        )
+        rates = sub.groupby("driver_bin", observed=False, as_index=False).agg(target=("target", "mean"))
         labels = rates["driver_bin"].astype(str).tolist()
-        ax.plot(
-            range(len(labels)),
-            np.asarray(rates["target"], dtype=float) * 100.0,
-            marker="o",
-            label=str(label),
-        )
+        ax.plot(range(len(labels)), np.asarray(rates["target"], dtype=float) * 100.0, marker="o", label=str(label))
     ax.set_xticks(range(len(labels)))
     ax.set_xticklabels(labels, rotation=20, ha="right", fontsize=8)
     ax.set_ylabel("Positive Rate (%)")
@@ -147,12 +108,8 @@ def generate_preprocess_plots(
     out_dir: Path,
     on_plot: Callable[[str], None] | None = None,
 ) -> list[PlotArtifact]:
-    tc = bundle.schema.target_column
-    y_target = (
-        extract_binary_target(bundle.engineered.df, tc)
-        if tc and tc in bundle.engineered.df.columns
-        else None
-    )
+    tc, df = bundle.schema.target_column, bundle.engineered.df
+    y_target = extract_binary_target(df, tc) if tc and tc in df.columns else None
     jobs = [
         (_SPEC_ENG, lambda: _plot_engineered_features(bundle, out_dir)),
         (_SPEC_SIG, lambda: _plot_signal_sum_risk(bundle, out_dir, y_target)),

@@ -15,11 +15,44 @@ from src.common.report import (
 from src.common.validation import UNIDENTIFIED
 from src.preprocess.pipeline import PreprocessBundle
 
+_README_HEADER = """<div align="center">
 
-def _render_overview_section(
-    bundle: PreprocessBundle, plot_map: dict[str, PlotArtifact], asset_prefix: str
-) -> list[str]:
-    eng = bundle.engineered
+# AgriPak Preprocessing & Feature Engineering
+
+[Root](../../README.md) · [Data](../data/README.md) · **Preprocess** · [Model](../model/README.md) · [Common](../common/README.md)
+
+</div>
+
+## Pipeline Order
+
+1. `infer_schema` (dynamic column/target/driver detection)
+2. `engineer_features` (binary signal sum, driver deficit, interactions)
+3. `select_features` (Spearman & Cramer's V filtering)
+4. `encode_categorical_columns` & `scale_numeric_columns`
+5. `evaluate_feature_sets` (5-fold StratifiedKFold ROC-AUC + ablation)
+"""
+
+_README_FOOTER_TMPL = """## Run
+
+```bash
+uv run python -m src.preprocess run --input data/raw --output src/preprocess --assets src/assets
+uv run python -m src.preprocess evaluate --input data/raw
+uv run python -m src.preprocess plot --input data/raw --assets src/assets
+```
+
+{exit_codes}
+
+## License
+
+MIT
+"""
+
+
+def render_preprocess_sections(
+    bundle: PreprocessBundle, plots: list[PlotArtifact], asset_prefix: str
+) -> str:
+    plot_map = {art.plot_id: art for art in plots}
+    eng, sel, ev = bundle.engineered, bundle.selection, bundle.evaluation
     driver = eng.primary_driver or UNIDENTIFIED
     lines = [
         "## Preprocessing & Feature Engineering",
@@ -37,19 +70,14 @@ def _render_overview_section(
         f"4. `{eng.driver_x_sum_col}`: Interaction `{driver} * {eng.signal_sum_col}`, scaling driver magnitude by active flag count.",
         "",
     ]
-    for pid in ("engineered_features", "signal_sum_risk", "driver_by_signal_curves"):
-        if pid in plot_map:
-            lines.extend(
-                render_plot_markdown(
-                    plot_map, plot_id=pid, fallback_title=pid, asset_prefix=asset_prefix
-                )
-            )
-    return lines
 
+    def _add_plots(*pids: str) -> None:
+        for pid in pids:
+            if pid in plot_map:
+                lines.extend(render_plot_markdown(plot_map, plot_id=pid, fallback_title=pid, asset_prefix=asset_prefix))
 
-def _render_selection_section(bundle: PreprocessBundle) -> list[str]:
-    sel = bundle.selection
-    lines = [
+    _add_plots("engineered_features", "signal_sum_risk", "driver_by_signal_curves")
+    lines.extend([
         "## Feature Selection & Transformation Summary",
         "",
         f"- **Selected Features ({len(sel.selected_features)}):** `{', '.join(sel.selected_features) or UNIDENTIFIED}`",
@@ -57,89 +85,18 @@ def _render_selection_section(bundle: PreprocessBundle) -> list[str]:
         f"- **Encoding (`{bundle.encoding.method}`):** `{len(bundle.encoding.source_columns)}` categorical -> `{len(bundle.encoding.encoded_columns)}` encoded columns",
         f"- **Scaling (`{bundle.scaling.method}`):** `{len(bundle.scaling.scaled_columns)}` numeric columns (`{len(bundle.scaling.zero_variance_columns)}` zero-variance)",
         "",
-    ]
+    ])
     append_markdown_table(lines, "Selection Manifest", sel.manifest)
-    return lines
-
-
-def _render_evaluation_section(
-    bundle: PreprocessBundle, plot_map: dict[str, PlotArtifact], asset_prefix: str
-) -> list[str]:
-    ev = bundle.evaluation
-    lines = [
+    lines.extend([
         f"## {ev.n_splits}-Fold Stratified CV & Ablation",
         "",
         f"- **Primary Driver Ablation Delta (HGB):** `{ev.ablation_delta:+.4f}` ROC-AUC",
         f"- **Noise Removal Lift (HGB):** `{ev.noise_lift:+.4f}` ROC-AUC",
         "",
-    ]
+    ])
     append_markdown_table(lines, "Cross-Validation Results", ev.cv_table)
-    if "cv_model_comparison" in plot_map:
-        lines.extend(
-            render_plot_markdown(
-                plot_map,
-                plot_id="cv_model_comparison",
-                fallback_title="cv_model_comparison",
-                asset_prefix=asset_prefix,
-            )
-        )
-    return lines
-
-
-def render_preprocess_sections(
-    bundle: PreprocessBundle, plots: list[PlotArtifact], asset_prefix: str
-) -> str:
-    plot_map = {art.plot_id: art for art in plots}
-    sections = [
-        *_render_overview_section(bundle, plot_map, asset_prefix),
-        *_render_selection_section(bundle),
-        *_render_evaluation_section(bundle, plot_map, asset_prefix),
-    ]
-    return "\n".join(sections).strip() + "\n"
-
-
-def _readme_header() -> str:
-    return "\n".join(
-        [
-            '<div align="center">',
-            "",
-            "# AgriPak Preprocessing & Feature Engineering",
-            "",
-            "[Root](../../README.md) · [Data](../data/README.md) · **Preprocess** · [Model](../model/README.md) · [Common](../common/README.md)",
-            "",
-            "</div>",
-            "",
-            "## Pipeline Order",
-            "",
-            "1. `infer_schema` (dynamic column/target/driver detection)",
-            "2. `engineer_features` (binary signal sum, driver deficit, interactions)",
-            "3. `select_features` (Spearman & Cramer's V filtering)",
-            "4. `encode_categorical_columns` & `scale_numeric_columns`",
-            "5. `evaluate_feature_sets` (5-fold StratifiedKFold ROC-AUC + ablation)",
-            "",
-        ]
-    )
-
-
-def _readme_footer() -> str:
-    return "\n".join(
-        [
-            "## Run",
-            "",
-            "```bash",
-            "uv run python -m src.preprocess run --input data/raw --output src/preprocess --assets src/assets",
-            "uv run python -m src.preprocess evaluate --input data/raw",
-            "uv run python -m src.preprocess plot --input data/raw --assets src/assets",
-            "```",
-            "",
-            render_exit_code_table(),
-            "",
-            "## License",
-            "",
-            "MIT",
-            "",
-        ]
-    )
+    _add_plots("cv_model_comparison")
+    return "\n".join(lines).strip() + "\n"
 
 
 def generate_preprocess_reports(
@@ -151,29 +108,17 @@ def generate_preprocess_reports(
 ) -> tuple[Path, Path]:
     ensure_directory(output_dir)
     readme_path = output_dir / "README.md"
-    target_fragment = (
-        PREPROCESS_FRAGMENT_PATH
-        if combined_report_path is not None
-        else output_dir / "fragments" / "preprocess.md"
-    )
-    fragment_asset_prefix = (
-        relative_asset_prefix(output_dir / asset_prefix, combined_report_path.parent)
-        if combined_report_path is not None
-        else asset_prefix
-    )
+    has_combined = combined_report_path is not None
+    target_fragment = PREPROCESS_FRAGMENT_PATH if has_combined else output_dir / "fragments" / "preprocess.md"
+    frag_prefix = relative_asset_prefix(output_dir / asset_prefix, combined_report_path.parent) if combined_report_path is not None else asset_prefix
     body = render_preprocess_sections(bundle, plots, asset_prefix)
-    frag_body = (
-        body
-        if fragment_asset_prefix == asset_prefix
-        else render_preprocess_sections(bundle, plots, fragment_asset_prefix)
-    )
-    write_text_file(f"{_readme_header()}\n{body}\n{_readme_footer()}", readme_path)
+    frag_body = body if frag_prefix == asset_prefix else render_preprocess_sections(bundle, plots, frag_prefix)
+    footer = _README_FOOTER_TMPL.format(exit_codes=render_exit_code_table())
+    write_text_file(f"{_README_HEADER}\n{body}\n{footer}", readme_path)
     write_fragment(
         f"{frag_body}\n---\n\nFull preprocessing documentation: [`src/preprocess/README.md`](../preprocess/README.md)\n",
         target_fragment,
     )
     if combined_report_path is not None:
-        assemble_combined_report(
-            output_path=combined_report_path, preprocess_fragment_path=target_fragment
-        )
+        assemble_combined_report(output_path=combined_report_path, preprocess_fragment_path=target_fragment)
     return readme_path, target_fragment
