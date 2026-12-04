@@ -32,6 +32,7 @@ from src.model.baseline import (
 DEFAULT_CV_TEST_GAP_THRESHOLD = 0.01
 DEFAULT_OVERFIT_GAP_THRESHOLD = 0.03
 _METRICS = ("accuracy", "precision", "recall", "f1")
+type _FoldData = tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]
 
 
 @dataclass(frozen=True)
@@ -61,24 +62,12 @@ class ComparisonBundle:
 def default_model_specs(random_state: int = 42) -> tuple[ModelSpec, ...]:
     seed = int(random_state)
     return (
-        ModelSpec(
-            "Logistic Regression",
-            True,
-            LogisticRegression(max_iter=1000, random_state=seed),
-        ),
+        ModelSpec("Logistic Regression", True, LogisticRegression(max_iter=1000, random_state=seed)),
         ModelSpec("Decision Tree", False, DecisionTreeClassifier(random_state=seed)),
-        ModelSpec(
-            "Random Forest",
-            False,
-            RandomForestClassifier(n_estimators=200, random_state=seed, n_jobs=-1),
-        ),
-        ModelSpec(
-            "Gradient Boosting", False, GradientBoostingClassifier(random_state=seed)
-        ),
+        ModelSpec("Random Forest", False, RandomForestClassifier(n_estimators=200, random_state=seed, n_jobs=-1)),
+        ModelSpec("Gradient Boosting", False, GradientBoostingClassifier(random_state=seed)),
         ModelSpec("Linear SVM", True, LinearSVC(random_state=seed)),
-        ModelSpec(
-            "KNN (k=15)", True, KNeighborsClassifier(n_neighbors=15, n_jobs=-1)
-        ),
+        ModelSpec("KNN (k=15)", True, KNeighborsClassifier(n_neighbors=15, n_jobs=-1)),
     )
 
 
@@ -87,7 +76,7 @@ def _pretransform_splits(
     cv: StratifiedKFold,
     scale_flags: set[bool],
 ) -> tuple[
-    dict[bool, list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]],
+    dict[bool, list[_FoldData]],
     dict[bool, tuple[np.ndarray, np.ndarray]],
     np.ndarray,
     np.ndarray,
@@ -96,20 +85,14 @@ def _pretransform_splits(
     y_test_np = splits.y_test.to_numpy(dtype=int)
     fold_indices = list(cv.split(splits.x_train, y_train_np))
     num_cols, cat_cols = list(splits.num_cols), list(splits.cat_cols)
-    fold_cache: dict[
-        bool, list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]
-    ] = {}
+    fold_cache: dict[bool, list[_FoldData]] = {}
     full_cache: dict[bool, tuple[np.ndarray, np.ndarray]] = {}
     for scale in scale_flags:
-        folds: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
+        folds: list[_FoldData] = []
         for tr_i, va_i in fold_indices:
             prep = build_preprocessor(num_cols, cat_cols, scale_numeric=scale)
-            x_tr = np.ascontiguousarray(
-                prep.fit_transform(splits.x_train.iloc[tr_i]), dtype=float
-            )
-            x_va = np.ascontiguousarray(
-                prep.transform(splits.x_train.iloc[va_i]), dtype=float
-            )
+            x_tr = np.ascontiguousarray(prep.fit_transform(splits.x_train.iloc[tr_i]), dtype=float)
+            x_va = np.ascontiguousarray(prep.transform(splits.x_train.iloc[va_i]), dtype=float)
             folds.append((x_tr, y_train_np[tr_i], x_va, y_train_np[va_i]))
         fold_cache[scale] = folds
         prep_full = build_preprocessor(num_cols, cat_cols, scale_numeric=scale)
@@ -143,7 +126,7 @@ def _eval_fold(
 
 def _evaluate_single_model(
     spec: ModelSpec,
-    folds: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]],
+    folds: list[_FoldData],
     full_xy: tuple[np.ndarray, np.ndarray],
     y_train_np: np.ndarray,
     y_test_np: np.ndarray,
@@ -263,22 +246,20 @@ def format_comparison_markdown(comparison_df: pd.DataFrame) -> str:
     ]
     for row in comparison_df.itertuples(index=False):
         r = cast(Any, row)
-        lines.append(
-            f"| {r.model} "
-            f"| {to_float(r.cv_accuracy_mean):.4f} ± {to_float(r.cv_accuracy_std):.4f} "
-            f"| {to_float(r.cv_precision_mean):.4f} ± {to_float(r.cv_precision_std):.4f} "
-            f"| {to_float(r.cv_recall_mean):.4f} ± {to_float(r.cv_recall_std):.4f} "
-            f"| {to_float(r.cv_f1_mean):.4f} ± {to_float(r.cv_f1_std):.4f} "
-            f"| {to_float(r.test_accuracy):.4f} "
-            f"| {to_float(r.test_precision):.4f} "
-            f"| {to_float(r.test_recall):.4f} "
-            f"| {to_float(r.test_f1):.4f} "
-            f"| {to_float(r.test_roc_auc):.4f} "
-            f"| {to_float(r.f1_gap_cv_minus_test):+.4f} "
-            f"| {r.cv_test_flag} "
-            f"| {to_float(r.train_minus_cv_f1):+.4f} "
-            f"| {r.overfit_flag} |"
-        )
+        cells = [
+            str(r.model),
+            *(
+                f"{to_float(getattr(r, f'cv_{m}_mean')):.4f} ± {to_float(getattr(r, f'cv_{m}_std')):.4f}"
+                for m in _METRICS
+            ),
+            *(f"{to_float(getattr(r, f'test_{m}')):.4f}" for m in _METRICS),
+            f"{to_float(r.test_roc_auc):.4f}",
+            f"{to_float(r.f1_gap_cv_minus_test):+.4f}",
+            str(r.cv_test_flag),
+            f"{to_float(r.train_minus_cv_f1):+.4f}",
+            str(r.overfit_flag),
+        ]
+        lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
 

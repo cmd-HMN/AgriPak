@@ -12,8 +12,6 @@ from rich.console import Console
 
 from src.common.cli import (
     CLISpec,
-    build_cli_parser,
-    print_cli_help,
     print_summary_table,
     run_cli_app,
     run_with_progress,
@@ -51,9 +49,7 @@ def _configure_extra(parser: argparse.ArgumentParser) -> None:
 def _cmd_baseline(
     args: argparse.Namespace, console: Console, logger: logging.Logger
 ) -> int:
-    state: dict[str, Any] = {}
-
-    def _run(tick: Any) -> None:
+    def _run(tick: Any) -> tuple[Any, Path | None]:
         tick("Loading modules", 0.0)
         from src.model.baseline import load_split_folder, train_evaluate_logistic
 
@@ -63,19 +59,19 @@ def _cmd_baseline(
         metrics = train_evaluate_logistic(
             train_df, test_df, target_column=args.target, random_state=args.seed
         )
-        state["metrics"] = metrics
+        out_path: Path | None = None
         if args.output is not None:
             tick("Saving metrics JSON", 15.0)
             from src.common.io import write_text_file
 
             out = Path(args.output)
-            out_path = out if out.suffix else out / "baseline_metrics.json"
-            state["out_path"] = write_text_file(
-                json.dumps(asdict(metrics), indent=2) + "\n", out_path
+            target_path = out if out.suffix else out / "baseline_metrics.json"
+            out_path = write_text_file(
+                json.dumps(asdict(metrics), indent=2) + "\n", target_path
             )
+        return metrics, out_path
 
-    run_with_progress(console, 100.0, "Logistic Regression Baseline", _run)
-    m = state["metrics"]
+    m, out_path = run_with_progress(console, 100.0, "Logistic Regression Baseline", _run)
     logger.info(
         "Baseline test metrics: acc=%.4f prec=%.4f rec=%.4f f1=%.4f auc=%.4f",
         m.accuracy,
@@ -94,8 +90,8 @@ def _cmd_baseline(
         ("F1 Score", f"{m.f1:.4f}"),
         ("ROC-AUC", f"{m.roc_auc:.4f}"),
     ]
-    if "out_path" in state:
-        rows.append(("Metrics JSON", str(state["out_path"])))
+    if out_path is not None:
+        rows.append(("Metrics JSON", str(out_path)))
     print_summary_table(console, "Logistic Regression Baseline (Test Set)", rows)
     return EXIT_SUCCESS
 
@@ -107,11 +103,10 @@ def _cmd_comparison_workflow(
     with_plots: bool,
     with_report: bool,
 ) -> int:
-    state: dict[str, Any] = {}
     assets_dir = Path(args.assets)
     output_dir = Path(args.output) if args.output is not None else _DEFAULT_MODEL_OUT
 
-    def _run(tick: Any) -> None:
+    def _run(tick: Any) -> tuple[Any, Path, Path, list[Any] | None, Path | None]:
         tick("Loading comparison modules", 0.0)
         from src.model.baseline import load_split_folder
         from src.model.comparison import run_model_comparison, save_comparison_results
@@ -125,27 +120,28 @@ def _cmd_comparison_workflow(
             random_state=int(args.seed),
             on_model=lambda name: tick(f"Evaluating {name}", 11.0),
         )
-        state["bundle"] = bundle
         tick("Saving CSV & Markdown comparison tables", 6.0)
-        state["csv_path"], state["md_path"] = save_comparison_results(bundle, assets_dir)
-        plots: list[Any] = []
-        if with_plots or with_report:
+        csv_path, md_path = save_comparison_results(bundle, assets_dir)
+        plots: list[Any] | None = None
+        if with_plots:
             from src.model.charts import generate_model_plots
 
             plots = generate_model_plots(
                 bundle, assets_dir, on_plot=lambda pid: tick(f"Plotting {pid}", 6.0)
             )
-            state["plots"] = plots
+        readme_path: Path | None = None
         if with_report:
             tick("Assembling src/model/README.md", 10.0)
             from src.model.report import generate_model_reports
 
-            state["readme_path"], _ = generate_model_reports(
-                bundle, plots, output_dir=output_dir, assets_dir=assets_dir
+            readme_path, _ = generate_model_reports(
+                bundle, plots or [], output_dir=output_dir, assets_dir=assets_dir
             )
+        return bundle, csv_path, md_path, plots, readme_path
 
-    run_with_progress(console, 100.0, f"Model Pipeline ({args.command})", _run)
-    bundle = state["bundle"]
+    bundle, csv_path, md_path, plots, readme_path = run_with_progress(
+        console, 100.0, f"Model Pipeline ({args.command})", _run
+    )
     top = bundle.comparison_df.iloc[0]
     logger.info(
         "Selected model=%s cv_f1=%.4f test_f1=%.4f test_rec=%.4f test_auc=%.4f",
@@ -167,22 +163,19 @@ def _cmd_comparison_workflow(
         ("Selected Test F1", f"{float(top['test_f1']):.4f}"),
         ("Selected Test Recall", f"{float(top['test_recall']):.4f}"),
         ("Selected Test ROC-AUC", f"{float(top['test_roc_auc']):.4f}"),
-        ("Comparison CSV", str(state["csv_path"])),
-        ("Comparison MD", str(state["md_path"])),
+        ("Comparison CSV", str(csv_path)),
+        ("Comparison MD", str(md_path)),
     ]
-    if "plots" in state:
-        generated = sum(1 for art in state["plots"] if art.generated)
-        rows.append(("Charts Generated", f"{generated}/{len(state['plots'])}"))
-    if "readme_path" in state:
-        rows.append(("Model README", str(state["readme_path"])))
+    if plots is not None:
+        generated = sum(1 for art in plots if art.generated)
+        rows.append(("Charts Generated", f"{generated}/{len(plots)}"))
+    if readme_path is not None:
+        rows.append(("Model README", str(readme_path)))
     print_summary_table(console, "AgriPak Model Comparison Summary", rows)
     return EXIT_SUCCESS
 
 
 def _execute(args: argparse.Namespace, console: Console, logger: logging.Logger) -> int:
-    if args.command == "help":
-        print_cli_help(build_cli_parser(_SPEC, _configure_extra), console)
-        return EXIT_SUCCESS
     if args.command == "baseline":
         return _cmd_baseline(args, console, logger)
     if args.command in _WORKFLOW_FLAGS:
