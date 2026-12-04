@@ -1,11 +1,8 @@
-import math
 from dataclasses import dataclass, replace
-from typing import cast
 
-import numpy as np
 import pandas as pd
-from scipy import stats
 
+from src.common.stats import spearman_pair
 from src.common.validation import (
     DEFAULT_BINARY_MAP,
     DEFAULT_MISSING_TOKENS,
@@ -51,26 +48,6 @@ class DatasetSchema:
     @property
     def binary_columns(self) -> tuple[str, ...]:
         return self.binary_flags
-
-    @property
-    def feature_binary_flags(self) -> tuple[str, ...]:
-        return tuple(c for c in self.binary_flags if c != self.target_column)
-
-    @property
-    def categorical_and_flags(self) -> tuple[str, ...]:
-        return self.categorical + self.binary_flags
-
-    @property
-    def all_feature_columns(self) -> tuple[str, ...]:
-        ordered = (
-            self.numeric_continuous
-            + self.numeric_discrete
-            + self.binary_flags
-            + self.categorical
-            + self.datetime_columns
-            + self.text_columns
-        )
-        return tuple(col for col in ordered if col != self.target_column)
 
 
 def series_to_text(
@@ -156,19 +133,6 @@ def _inspect_column(
     )
 
 
-def _abs_spearman(s1: pd.Series, s2: pd.Series) -> float | None:
-    a = to_numeric_series(s1).to_numpy(dtype=float)
-    b = to_numeric_series(s2).to_numpy(dtype=float)
-    mask = np.isfinite(a) & np.isfinite(b)
-    if int(mask.sum()) < 3:
-        return None
-    av, bv = a[mask], b[mask]
-    if av.min() == av.max() or bv.min() == bv.max():
-        return None
-    corr = to_float(stats.spearmanr(av, bv)[0], float("nan"))
-    return None if math.isnan(corr) else abs(corr)
-
-
 def _select_target(
     df: pd.DataFrame,
     kinds: dict[str, str],
@@ -214,9 +178,9 @@ def resolve_drivers(df: pd.DataFrame, schema: DatasetSchema) -> DatasetSchema:
     if is_identified(target, df):
         t_series = series_to_float(as_series(df, target))
         for col in candidates:
-            corr = _abs_spearman(series_to_float(as_series(df, col)), t_series)
-            if corr is not None:
-                scored.append((corr, col))
+            pair = spearman_pair(series_to_float(as_series(df, col)), t_series)
+            if pair is not None:
+                scored.append((abs(pair[1]), col))
     if not scored:
         scored = [
             (to_float(series_to_float(as_series(df, c)).var(), 0.0), c) for c in candidates
@@ -283,6 +247,6 @@ def infer_schema(
         primary_driver=UNIDENTIFIED,
         secondary_driver=UNIDENTIFIED,
         primary_subgroup=subgroup,
-        profiles=cast(tuple[ColumnProfile, ...], profiles),
+        profiles=profiles,
     )
     return resolve_drivers(df, schema) if resolve_driver_ranks else schema

@@ -87,8 +87,7 @@ def build_cli_parser(
         )
     parser.add_argument("--log-dir", type=Path, default=Path(spec.default_log_dir))
     parser.add_argument("--debug", action="store_true", default=False)
-    if "-h" not in parser._option_string_actions:
-        parser.add_argument("-h", "--help", action="store_true", dest="show_help")
+    parser.add_argument("-h", "--help", action="store_true", dest="show_help")
     if configure_extra is not None:
         configure_extra(parser)
     return parser
@@ -109,12 +108,12 @@ def print_cli_help(parser: argparse.ArgumentParser, console: Console) -> None:
     console.print(parser.format_help(), markup=False)
 
 
-def run_with_progress(
+def run_with_progress[T](
     console: Console,
     total: float,
     description: str,
-    runner: Callable[[Any], None],
-) -> None:
+    runner: Callable[[Any], T],
+) -> T:
     total_f = max(1.0, float(total))
     with Progress(
         SpinnerColumn(),
@@ -133,8 +132,9 @@ def run_with_progress(
                 task_id, advance=weight, description=f"{description}: {stage}"
             )
 
-        runner(advance)
+        result = runner(advance)
         progress.update(task_id, completed=total_f)
+        return result
 
 
 def handle_cli_exception(
@@ -170,7 +170,7 @@ def run_cli_app(
         parser = build_cli_parser(spec, configure_extra=configure_extra)
         args = parser.parse_args(list(argv) if argv is not None else None)
         debug = bool(getattr(args, "debug", False))
-        if getattr(args, "show_help", False):
+        if getattr(args, "show_help", False) or getattr(args, "command", None) == "help":
             print_cli_help(parser, out_console)
             return EXIT_SUCCESS
         logger = configure_logging(
