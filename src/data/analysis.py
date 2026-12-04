@@ -3,7 +3,6 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from itertools import combinations
 from typing import Any, cast
 
 import numpy as np
@@ -41,7 +40,6 @@ class CombinationResult:
     top_risky: pd.DataFrame
     top_protective: pd.DataFrame
     top_synergy: pd.DataFrame
-    replication_table: pd.DataFrame
     replication_rate: float
 
 
@@ -71,15 +69,30 @@ class AnalysisBundle:
     synthetic_notes: tuple[str, ...]
 
 
-def compute_min_subgroup_size(
-    row_count: int, min_floor: int = 20, fraction: float = 0.01
-) -> int:
+def compute_min_subgroup_size(row_count: int, min_floor: int = 20, fraction: float = 0.01) -> int:
     floor_val = max(1, int(min_floor))
     return floor_val if row_count <= 0 else max(floor_val, math.ceil(float(row_count) * max(0.0, float(fraction))))
 
 
 def get_drivers(schema: DatasetSchema, df: pd.DataFrame | None = None) -> list[str]:
     return [c for c in (schema.primary_driver, schema.secondary_driver) if is_identified(c, df)]
+
+
+def resolve_driver_pair(schema: DatasetSchema, df: pd.DataFrame | None = None) -> tuple[str, str]:
+    if is_identified(schema.primary_driver) and is_identified(schema.secondary_driver):
+        return schema.primary_driver, schema.secondary_driver
+    if df is not None:
+        r = resolve_drivers(df, schema)
+        if is_identified(r.primary_driver) or is_identified(r.secondary_driver):
+            return r.primary_driver, r.secondary_driver
+    nc = schema.numeric_columns
+    return nc[0] if nc else UNIDENTIFIED, nc[1] if len(nc) > 1 else UNIDENTIFIED
+
+
+def build_rate_pivot(df: pd.DataFrame, x_col: str, y_col: str, t_col: str, min_cell: int) -> pd.DataFrame:
+    agg = cast(pd.DataFrame, df.groupby([y_col, x_col], observed=True)[t_col].agg(count="count", rate="mean").reset_index())
+    agg.loc[agg["count"] < min_cell, "rate"] = np.nan
+    return agg.pivot(index=y_col, columns=x_col, values="rate")
 
 
 def _txt(v: Any) -> pd.Series:
@@ -91,22 +104,7 @@ def _frame(rows: Sequence[Any], cols: Sequence[str]) -> pd.DataFrame:
 
 
 def _is_text(s: pd.Series) -> bool:
-    return bool(
-        pd.api.types.is_string_dtype(s)
-        or s.dtype == object
-        or isinstance(s.dtype, pd.CategoricalDtype)
-    )
-
-
-def _driver_pair(schema: DatasetSchema, df: pd.DataFrame | None = None) -> tuple[str, str]:
-    if is_identified(schema.primary_driver) and is_identified(schema.secondary_driver):
-        return schema.primary_driver, schema.secondary_driver
-    if df is not None:
-        r = resolve_drivers(df, schema)
-        if is_identified(r.primary_driver) or is_identified(r.secondary_driver):
-            return r.primary_driver, r.secondary_driver
-    nc = schema.numeric_columns
-    return nc[0] if nc else UNIDENTIFIED, nc[1] if len(nc) > 1 else UNIDENTIFIED
+    return bool(pd.api.types.is_string_dtype(s) or s.dtype == object or isinstance(s.dtype, pd.CategoricalDtype))
 
 
 def _target_series(df: pd.DataFrame, target_col: str) -> pd.Series | None:
@@ -117,8 +115,7 @@ def _target_series(df: pd.DataFrame, target_col: str) -> pd.Series | None:
 
 
 def _binary_target(df: pd.DataFrame, target_col: str) -> tuple[pd.Series, float, float] | None:
-    t = _target_series(df, target_col)
-    if t is None:
+    if (t := _target_series(df, target_col)) is None:
         return None
     u = sorted(float(v) for v in t.dropna().unique())
     return (t, u[0], u[1]) if len(u) == 2 else None
@@ -127,8 +124,7 @@ def _binary_target(df: pd.DataFrame, target_col: str) -> tuple[pd.Series, float,
 def _bh_fdr(p_values: Sequence[float]) -> list[float]:
     if not p_values:
         return []
-    arr = np.clip(np.asarray(p_values, dtype=float), 0.0, 1.0)
-    return [float(v) for v in stats.false_discovery_control(arr, method="bh")]
+    return [float(v) for v in stats.false_discovery_control(np.clip(np.asarray(p_values, dtype=float), 0.0, 1.0), method="bh")]
 
 
 def _bin_assoc(s: pd.Series, n_bins: int = 4) -> pd.Series:
@@ -142,30 +138,21 @@ def _bin_assoc(s: pd.Series, n_bins: int = 4) -> pd.Series:
 def compute_numeric_shape_metrics(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
     rows: list[dict[str, object]] = []
     for col in cols:
-        if col not in df.columns:
-            continue
-        vals = to_numeric_series(as_series(df, col)).dropna()
-        if vals.empty:
+        if col not in df.columns or (vals := to_numeric_series(as_series(df, col)).dropna()).empty:
             continue
         q1, q3 = float(vals.quantile(0.25)), float(vals.quantile(0.75))
         iqr = q3 - q1
+        n_vals = len(vals)
         outliers = int(((vals < q1 - 1.5 * iqr) | (vals > q3 + 1.5 * iqr)).sum())
-        rows.append(
-            {
-                "column": col,
-                "count": len(vals),
-                "mean": float(vals.mean()),
-                "std": to_float(vals.std(ddof=1), 0.0) if len(vals) > 1 else 0.0,
-                "median": to_float(vals.median(), 0.0),
-                "iqr": iqr,
-                "min": float(vals.min()),
-                "max": float(vals.max()),
-                "skewness": to_float(vals.skew(), 0.0) if len(vals) > 2 else 0.0,
-                "kurtosis": to_float(vals.kurt(), 0.0) if len(vals) > 3 else 0.0,
-                "outlier_count": outliers,
-                "outlier_pct": float(outliers / len(vals)) * 100.0,
-            }
-        )
+        rows.append({
+            "column": col, "count": n_vals, "mean": float(vals.mean()),
+            "std": to_float(vals.std(ddof=1), 0.0) if n_vals > 1 else 0.0,
+            "median": to_float(vals.median(), 0.0), "iqr": iqr,
+            "min": float(vals.min()), "max": float(vals.max()),
+            "skewness": to_float(vals.skew(), 0.0) if n_vals > 2 else 0.0,
+            "kurtosis": to_float(vals.kurt(), 0.0) if n_vals > 3 else 0.0,
+            "outlier_count": outliers, "outlier_pct": float(outliers / n_vals) * 100.0,
+        })
     return pd.DataFrame(rows)
 
 
@@ -188,8 +175,7 @@ def audit_data_quality(
     tokens = {str(t).strip().lower() for t in missing_tokens}
     h_rows: list[tuple[str, int, int, int]] = []
     for c in src.columns:
-        s = as_series(src, str(c))
-        if not _is_text(s):
+        if not _is_text(s := as_series(src, str(c))):
             continue
         nn = s.dropna().astype(str)
         if nn.empty:
@@ -197,13 +183,9 @@ def audit_data_quality(
             continue
         st = nn.str.strip()
         lo = st.str.lower()
-        h_rows.append(
-            (str(c), int((nn != st).sum()), int(lo.isin(tokens).sum()), max(0, int(st.nunique()) - int(lo.nunique())))
-        )
+        h_rows.append((str(c), int((nn != st).sum()), int(lo.isin(tokens).sum()), max(0, int(st.nunique()) - int(lo.nunique()))))
     return QualityAuditResult(
-        _frame(s_rows, s_cols),
-        int(df.duplicated().sum()),
-        _frame(h_rows, h_cols),
+        _frame(s_rows, s_cols), int(df.duplicated().sum()), _frame(h_rows, h_cols),
         float(df.memory_usage(deep=True).sum()) / (1024.0 * 1024.0),
     )
 
@@ -214,21 +196,16 @@ def _categorical_summaries(df: pd.DataFrame, columns: Sequence[str]) -> dict[str
         if col in df.columns:
             cnt = _txt(df[col]).value_counts(dropna=False)
             vals = cnt.to_numpy(dtype=float)
-            res[col] = pd.DataFrame(
-                {
-                    "category": cnt.index.astype(str),
-                    "count": cnt.to_numpy(dtype=int),
-                    "pct": vals / n * 100.0 if n > 0 else np.zeros(len(vals)),
-                }
-            ).reset_index(drop=True)
+            res[col] = pd.DataFrame({
+                "category": cnt.index.astype(str),
+                "count": cnt.to_numpy(dtype=int),
+                "pct": vals / n * 100.0 if n > 0 else np.zeros(len(vals)),
+            }).reset_index(drop=True)
     return res
 
 
-def _target_rates_by_group(
-    df: pd.DataFrame, group_cols: Sequence[str], target_col: str
-) -> dict[str, pd.DataFrame]:
-    target = _target_series(df, target_col)
-    if target is None:
+def _target_rates_by_group(df: pd.DataFrame, group_cols: Sequence[str], target_col: str) -> dict[str, pd.DataFrame]:
+    if (target := _target_series(df, target_col)) is None:
         return {}
     res: dict[str, pd.DataFrame] = {}
     for col in group_cols:
@@ -241,9 +218,7 @@ def _target_rates_by_group(
             pd.DataFrame,
             tmp.groupby("group", observed=True)["target"]
             .agg(count="count", positive_count="sum", target_rate="mean", std="std")
-            .reset_index()
-            .sort_values("target_rate", ascending=False)
-            .reset_index(drop=True),
+            .reset_index().sort_values("target_rate", ascending=False).reset_index(drop=True),
         )
         grp["std"] = as_series(grp, "std").fillna(0.0)
         res[col] = grp
@@ -253,8 +228,7 @@ def _target_rates_by_group(
 def _decile_target_curves(
     df: pd.DataFrame, numeric_cols: Sequence[str], target_col: str, n_bins: int = 10
 ) -> dict[str, pd.DataFrame]:
-    target = _target_series(df, target_col)
-    if target is None:
+    if (target := _target_series(df, target_col)) is None:
         return {}
     curves: dict[str, pd.DataFrame] = {}
     for col in numeric_cols:
@@ -270,15 +244,10 @@ def _decile_target_curves(
         sub["bin"] = bins
         grp = cast(
             pd.DataFrame,
-            sub.groupby("bin", observed=True)
-            .agg(
-                count=("target", "count"),
-                mean_value=("val", "mean"),
-                min_value=("val", "min"),
-                max_value=("val", "max"),
-                target_rate=("target", "mean"),
-            )
-            .reset_index(),
+            sub.groupby("bin", observed=True).agg(
+                count=("target", "count"), mean_value=("val", "mean"), min_value=("val", "min"),
+                max_value=("val", "max"), target_rate=("target", "mean"),
+            ).reset_index(),
         )
         grp["bin_index"] = np.arange(len(grp), dtype=int)
         grp["bin_label"] = grp["bin"].astype(str)
@@ -286,24 +255,20 @@ def _decile_target_curves(
     return curves
 
 
-def _mann_whitney_tests(
-    df: pd.DataFrame, numeric_cols: Sequence[str], target_col: str
-) -> pd.DataFrame:
+def _mann_whitney_tests(df: pd.DataFrame, numeric_cols: Sequence[str], target_col: str) -> pd.DataFrame:
     cols = ["feature", "u_stat", "p_value", "p_adj_fdr", "median_neg", "median_pos", "rank_biserial"]
-    parsed = _binary_target(df, target_col)
-    if parsed is None:
+    if (parsed := _binary_target(df, target_col)) is None:
         return _frame([], cols)
     target, neg_v, pos_v = parsed
+    t_arr = target.to_numpy(dtype=float)
+    t_fin = np.isfinite(t_arr)
     rows = []
     for col in numeric_cols:
         if col not in df.columns or col == target_col:
             continue
-        vals = to_numeric_series(as_series(df, col))
-        vals_arr = vals.to_numpy(dtype=float)
-        t_arr = target.to_numpy(dtype=float)
-        valid = np.isfinite(vals_arr) & np.isfinite(t_arr)
-        pos_g = vals_arr[valid & (t_arr == pos_v)]
-        neg_g = vals_arr[valid & (t_arr == neg_v)]
+        vals_arr = to_numeric_series(as_series(df, col)).to_numpy(dtype=float)
+        valid = np.isfinite(vals_arr) & t_fin
+        pos_g, neg_g = vals_arr[valid & (t_arr == pos_v)], vals_arr[valid & (t_arr == neg_v)]
         if len(pos_g) < 2 or len(neg_g) < 2:
             continue
         mw: Any = stats.mannwhitneyu(pos_g, neg_g, alternative="two-sided")
@@ -334,8 +299,7 @@ def _spearman_matrix_and_ranked(
     vals = s.to_numpy(dtype=float)
     ranked = (
         pd.DataFrame({"feature": s.index.astype(str), "spearman_r": vals, "abs_spearman_r": np.abs(vals)})
-        .sort_values("abs_spearman_r", ascending=False)
-        .reset_index(drop=True)
+        .sort_values("abs_spearman_r", ascending=False).reset_index(drop=True)
     )
     return mat, ranked
 
@@ -344,9 +308,7 @@ def _cramers_pair(x: pd.Series, y: pd.Series) -> tuple[float, float]:
     if bool(x.isna().any()) or bool(y.isna().any()):
         pair = pd.DataFrame({"x": x, "y": y}).dropna()
         x, y = as_series(pair, "x"), as_series(pair, "y")
-    if len(x) < 2 or int(x.nunique()) < 2 or int(y.nunique()) < 2:
-        return 0.0, 1.0
-    return compute_cramers_v_with_pvalue(x, y)
+    return (0.0, 1.0) if len(x) < 2 or int(x.nunique()) < 2 or int(y.nunique()) < 2 else compute_cramers_v_with_pvalue(x, y)
 
 
 def _cramers_v_tables(
@@ -385,8 +347,7 @@ def _kruskal_wallis_grid(
         for cc, idx_list in cat_indices.items():
             if cc == nc:
                 continue
-            grps = [vals[idx][finite[idx]] for idx in idx_list]
-            grps = [g for g in grps if len(g) >= 2]
+            grps = [g for idx in idx_list if len(g := vals[idx][finite[idx]]) >= 2]
             if len(grps) < 2:
                 continue
             kw: Any = stats.kruskal(*grps)
@@ -401,9 +362,7 @@ def _kruskal_wallis_grid(
     return out.sort_values("epsilon_sq", ascending=False).reset_index(drop=True)
 
 
-def _condition_items(
-    df: pd.DataFrame, schema: DatasetSchema, min_n: int
-) -> list[tuple[str, str, np.ndarray]]:
+def _condition_items(df: pd.DataFrame, schema: DatasetSchema, min_n: int) -> list[tuple[str, str, np.ndarray]]:
     items: list[tuple[str, str, np.ndarray]] = []
     tc = schema.target_column
     for col in schema.binary_columns:
@@ -440,7 +399,9 @@ def _replicate_combos(
     base: float,
     min_n: int,
     random_state: int,
-) -> list[tuple[Any, ...]]:
+) -> float:
+    if not cands:
+        return 0.0
     nt = len(y)
     sa = np.zeros(nt, dtype=bool)
     sa[np.random.default_rng(random_state).permutation(nt)[: nt // 2]] = True
@@ -448,16 +409,16 @@ def _replicate_combos(
     ba = float(np.mean(y[sa])) if sa.any() else base
     bb = float(np.mean(y[sb])) if sb.any() else base
     mh = max(5, min_n // 2)
-    r_rows: list[tuple[Any, ...]] = []
+    hits = 0
     for name in cands:
         cm = np.logical_and.reduce([items[idx][2] for idx in combo_indices[name]])
         ma, mb = cm & sa, cm & sb
         na, nb = int(ma.sum()), int(mb.sum())
-        ra = float(np.mean(y[ma])) if na > 0 else np.nan
-        rb = float(np.mean(y[mb])) if nb > 0 else np.nan
-        replicated = bool(na >= mh and nb >= mh and np.isfinite(ra) and np.isfinite(rb) and (ra - ba) * (rb - bb) > 0)
-        r_rows.append((name, na, ra, nb, rb, replicated))
-    return r_rows
+        if na >= mh and nb >= mh:
+            ra, rb = float(np.mean(y[ma])), float(np.mean(y[mb]))
+            if np.isfinite(ra) and np.isfinite(rb) and (ra - ba) * (rb - bb) > 0:
+                hits += 1
+    return float(hits / len(cands))
 
 
 def _collect_combo_rows(
@@ -467,12 +428,18 @@ def _collect_combo_rows(
     min_n: int,
     ks: tuple[int, ...],
 ) -> tuple[list[tuple[Any, ...]], dict[str, tuple[int, ...]]]:
-    nt = len(y)
+    nt, n_items = len(y), len(items)
     lifts = [float(np.mean(y[m])) - base for _, _, m in items]
     rows: list[tuple[Any, ...]] = []
     combo_indices: dict[str, tuple[int, ...]] = {}
     surviving_pairs: list[tuple[int, int, np.ndarray]] = []
-    n_items = len(items)
+
+    def _record(lbl: str, idxs: tuple[int, ...], cm: np.ndarray, nm: int, sum_lift: float) -> None:
+        rate = float(y[cm].mean())
+        lift = rate - base
+        combo_indices[lbl] = idxs
+        rows.append((lbl, len(idxs), nm, rate, lift, lift - sum_lift))
+
     if 2 in ks or 3 in ks:
         for i in range(n_items):
             ci, li, mi = items[i]
@@ -481,49 +448,22 @@ def _collect_combo_rows(
                 if ci == cj:
                     continue
                 cm = mi & mj
-                nm = int(cm.sum())
-                if nm < min_n:
+                if (nm := int(cm.sum())) < min_n:
                     continue
                 surviving_pairs.append((i, j, cm))
                 if 2 in ks and nm < nt:
-                    rate = float(y[cm].mean())
-                    lift = rate - base
-                    lbl = f"{li} & {lj}"
-                    combo_indices[lbl] = (i, j)
-                    rows.append((lbl, 2, nm, rate, lift, lift - lifts[i] - lifts[j]))
+                    _record(f"{li} & {lj}", (i, j), cm, nm, lifts[i] + lifts[j])
     if 3 in ks:
         for i, j, cm_ij in surviving_pairs:
             ci, cj = items[i][0], items[j][0]
-            base_lbl = f"{items[i][1]} & {items[j][1]}"
-            base_lift = lifts[i] + lifts[j]
+            base_lbl, base_lift = f"{items[i][1]} & {items[j][1]}", lifts[i] + lifts[j]
             for m in range(j + 1, n_items):
                 cm_col, lm, mm = items[m]
                 if cm_col == ci or cm_col == cj:
                     continue
                 cm3 = cm_ij & mm
-                nm = int(cm3.sum())
-                if nm < min_n or nm >= nt:
-                    continue
-                rate = float(y[cm3].mean())
-                lift = rate - base
-                lbl = f"{base_lbl} & {lm}"
-                combo_indices[lbl] = (i, j, m)
-                rows.append((lbl, 3, nm, rate, lift, lift - base_lift - lifts[m]))
-    for k in ks:
-        if k in (2, 3):
-            continue
-        for idxs in combinations(range(n_items), k):
-            if len({items[i][0] for i in idxs}) < k:
-                continue
-            cm = np.logical_and.reduce([items[i][2] for i in idxs])
-            nm = int(cm.sum())
-            if nm < min_n or nm >= nt:
-                continue
-            rate = float(y[cm].mean())
-            lift = rate - base
-            lbl = " & ".join(items[i][1] for i in idxs)
-            combo_indices[lbl] = idxs
-            rows.append((lbl, k, nm, rate, lift, lift - sum(lifts[i] for i in idxs)))
+                if min_n <= (nm := int(cm3.sum())) < nt:
+                    _record(f"{base_lbl} & {lm}", (i, j, m), cm3, nm, base_lift + lifts[m])
     return rows, combo_indices
 
 
@@ -536,10 +476,8 @@ def _analyze_combinations(
     top_n: int = 15,
 ) -> CombinationResult:
     c_cols = ["combination", "k", "n", "target_rate", "lift", "synergy"]
-    r_cols = ["combination", "n_split_a", "rate_split_a", "n_split_b", "rate_split_b", "replicated"]
-    empty = CombinationResult(0, _frame([], c_cols), _frame([], c_cols), _frame([], c_cols), _frame([], r_cols), 0.0)
-    target = _target_series(df, schema.target_column)
-    if target is None or df.empty:
+    empty = CombinationResult(0, _frame([], c_cols), _frame([], c_cols), _frame([], c_cols), 0.0)
+    if (target := _target_series(df, schema.target_column)) is None or df.empty:
         return empty
     v_idx = target.notna()
     wdf = cast(pd.DataFrame, df.loc[v_idx]).reset_index(drop=True)
@@ -556,8 +494,8 @@ def _analyze_combinations(
     prot = cast(pd.DataFrame, adf[adf["lift"] < 0]).sort_values(["target_rate", "n"], ascending=[True, False]).head(top_n).reset_index(drop=True)
     syn = adf.sort_values(["synergy", "n"], ascending=[False, False]).head(top_n).reset_index(drop=True)
     cands = list(dict.fromkeys(risky["combination"].tolist() + prot["combination"].tolist()))
-    rdf = _frame(_replicate_combos(cands, combo_indices, items, y, base, min_n, random_state), r_cols)
-    return CombinationResult(len(adf), risky, prot, syn, rdf, to_float(rdf["replicated"].mean()) if not rdf.empty else 0.0)
+    rep_rate = _replicate_combos(cands, combo_indices, items, y, base, min_n, random_state)
+    return CombinationResult(len(adf), risky, prot, syn, rep_rate)
 
 
 def _subgroup_risk_surfaces(
@@ -571,14 +509,12 @@ def _subgroup_risk_surfaces(
 ) -> dict[str, pd.DataFrame]:
     if driver_x == driver_y or any(not is_identified(c) or c not in df.columns for c in (driver_x, driver_y, target_col, subgroup_col)):
         return {}
-    w = pd.DataFrame(
-        {
-            "x": to_numeric_series(as_series(df, driver_x)),
-            "y": to_numeric_series(as_series(df, driver_y)),
-            "t": to_numeric_series(as_series(df, target_col)),
-            "sub": _txt(df[subgroup_col]),
-        }
-    ).dropna(subset=["x", "y", "t"])
+    w = pd.DataFrame({
+        "x": to_numeric_series(as_series(df, driver_x)),
+        "y": to_numeric_series(as_series(df, driver_y)),
+        "t": to_numeric_series(as_series(df, target_col)),
+        "sub": _txt(df[subgroup_col]),
+    }).dropna(subset=["x", "y", "t"])
     nx, ny = int(as_series(w, "x").nunique()), int(as_series(w, "y").nunique())
     if len(w) < min_n or nx < 2 or ny < 2:
         return {}
@@ -586,12 +522,7 @@ def _subgroup_risk_surfaces(
     w["y_bin"] = cast(pd.Series, pd.qcut(w["y"], q=min(n_bins, ny), duplicates="drop")).astype(str)
     surfaces, cmin = {}, max(3, min_n // 5)
     for grp, gdf in w.groupby("sub", observed=True):
-        if len(gdf) < min_n:
-            continue
-        agg = cast(pd.DataFrame, gdf.groupby(["y_bin", "x_bin"], observed=True)["t"].agg(count="count", rate="mean").reset_index())
-        agg.loc[agg["count"] < cmin, "rate"] = np.nan
-        piv = agg.pivot(index="y_bin", columns="x_bin", values="rate")
-        if not piv.empty:
+        if len(gdf) >= min_n and not (piv := build_rate_pivot(gdf, "x_bin", "y_bin", "t", cmin)).empty:
             surfaces[str(grp)] = piv
     return surfaces
 
@@ -611,11 +542,7 @@ def _leakage_check(
     valid_y = y_num.notna()
     if int(valid_y.sum()) < 20 or int(y_num.loc[valid_y].nunique()) < 2:
         return _frame([], cols), ()
-    pre_v = (
-        dict(zip(target_cramers_v["feature"].astype(str), target_cramers_v["cramers_v"]))
-        if target_cramers_v is not None and not target_cramers_v.empty
-        else {}
-    )
+    pre_v = dict(zip(target_cramers_v["feature"].astype(str), target_cramers_v["cramers_v"])) if target_cramers_v is not None and not target_cramers_v.empty else {}
     all_valid_y = bool(valid_y.all())
     rows: list[dict[str, object]] = []
     flagged: list[str] = []
@@ -625,20 +552,18 @@ def _leakage_check(
         s = as_series(df, str(col))
         if pd.api.types.is_numeric_dtype(s) or pd.api.types.is_bool_dtype(s):
             vals = to_numeric_series(s)
-            mask = valid_y & vals.notna()
-            metric = "roc_auc"
+            mask, metric = valid_y & vals.notna(), "roc_auc"
             if int(mask.sum()) >= 20 and int(vals.loc[mask].nunique()) >= 2 and int(y_num.loc[mask].astype(int).nunique()) >= 2:
                 auc = float(cast(Any, roc_auc_score(y_num.loc[mask].astype(int), vals.loc[mask])))
                 score = max(auc, 1.0 - auc)
             else:
                 score = 0.5
         else:
-            metric = "cramers_v"
-            mask = valid_y & s.notna()
+            mask, metric = valid_y & s.notna(), "cramers_v"
             if all_valid_y and not bool(s.isna().any()) and str(col) in pre_v:
                 score = float(pre_v[str(col)])
             elif int(mask.sum()) >= 20:
-                score = float(_cramers_pair(as_series(df, str(col)).loc[mask], y_num.loc[mask])[0])
+                score = float(_cramers_pair(s.loc[mask], y_num.loc[mask])[0])
             else:
                 score = 0.0
         is_flagged = float(score) >= float(threshold)
@@ -646,16 +571,11 @@ def _leakage_check(
             flagged.append(str(col))
         rows.append({"feature": str(col), "metric": metric, "score": round(float(score), 4), "flagged": is_flagged})
     out = _frame(rows, cols)
-    if not out.empty:
-        out = out.sort_values("score", ascending=False).reset_index(drop=True)
-    return out, tuple(flagged)
+    return (out.sort_values("score", ascending=False).reset_index(drop=True) if not out.empty else out), tuple(flagged)
 
 
 def _synthetic_notes(
-    qa: QualityAuditResult,
-    shape: pd.DataFrame,
-    flagged: tuple[str, ...],
-    combos: CombinationResult,
+    qa: QualityAuditResult, shape: pd.DataFrame, flagged: tuple[str, ...], combos: CombinationResult
 ) -> tuple[str, ...]:
     notes: list[str] = []
     if qa.duplicate_count == 0:
@@ -683,49 +603,37 @@ def run_full_analysis(
 ) -> AnalysisBundle:
     if not isinstance(clean_df, pd.DataFrame):
         raise AnalysisError("clean_df must be a valid pandas DataFrame.")
-
-    def _tick(label: str) -> None:
-        if on_step is not None:
-            on_step(label)
-
+    tick: Callable[[str], None] = on_step or (lambda _: None)
     r_cnt, c_cnt = len(clean_df), len(clean_df.columns)
     mn = min_n if min_n is not None else compute_min_subgroup_size(r_cnt)
-    rs = (
-        schema
-        if (is_identified(schema.primary_driver) and is_identified(schema.secondary_driver))
-        else resolve_drivers(clean_df, schema)
-    )
+    rs = schema if (is_identified(schema.primary_driver) and is_identified(schema.secondary_driver)) else resolve_drivers(clean_df, schema)
     tc, ts = rs.target_column, _target_series(clean_df, rs.target_column)
-    _tick("Auditing data quality...")
+    tick("Auditing data quality...")
     qa = audit_data_quality(clean_df, raw_text_df=raw_text_df)
     nc = [c for c in rs.numeric_columns if c in clean_df.columns]
     cc = [c for c in rs.categorical if c in clean_df.columns]
     bc = [c for c in rs.binary_columns if c in clean_df.columns]
     cbc = cc + bc
-    _tick("Computing numeric shape metrics...")
+    tick("Computing numeric shape metrics...")
     shape = compute_numeric_shape_metrics(clean_df, nc)
-    _tick("Computing Spearman correlations...")
-    sp_mat, ranked_sp = _spearman_matrix_and_ranked(
-        clean_df, list(dict.fromkeys(nc + bc + ([tc] if is_identified(tc) else []))), tc
-    )
-    _tick("Analyzing feature combinations...")
+    tick("Computing Spearman correlations...")
+    sp_mat, ranked_sp = _spearman_matrix_and_ranked(clean_df, list(dict.fromkeys(nc + bc + ([tc] if is_identified(tc) else []))), tc)
+    tick("Analyzing feature combinations...")
     combos = _analyze_combinations(clean_df, rs, mn, random_state=random_state)
-    dx, dy = _driver_pair(rs, df=clean_df)
+    dx, dy = resolve_driver_pair(rs, df=clean_df)
     sub_col = rs.primary_subgroup if is_identified(rs.primary_subgroup) else (cc[0] if cc else UNIDENTIFIED)
-    _tick("Computing Cramer's V associations...")
+    tick("Computing Cramer's V associations...")
     tv, pv = _cramers_v_tables(clean_df, cbc, tc)
-    _tick("Running leakage check...")
+    tick("Running leakage check...")
     leak_df, flagged = _leakage_check(clean_df, rs, threshold=leak_threshold, target_cramers_v=tv)
     num_desc = cast(pd.DataFrame, pd.DataFrame({c: to_numeric_series(as_series(clean_df, c)) for c in nc}).describe().T) if nc else pd.DataFrame()
-    _tick("Computing group target rates...")
-    cat_counts = _categorical_summaries(clean_df, cbc)
-    group_rates = _target_rates_by_group(clean_df, cbc, tc)
-    _tick("Running Mann-Whitney U tests...")
-    mw = _mann_whitney_tests(clean_df, nc + bc, tc)
-    deciles = _decile_target_curves(clean_df, nc, tc)
-    _tick("Computing subgroup risk surfaces...")
+    tick("Computing group target rates...")
+    cat_counts, group_rates = _categorical_summaries(clean_df, cbc), _target_rates_by_group(clean_df, cbc, tc)
+    tick("Running Mann-Whitney U tests...")
+    mw, deciles = _mann_whitney_tests(clean_df, nc + bc, tc), _decile_target_curves(clean_df, nc, tc)
+    tick("Computing subgroup risk surfaces...")
     surfaces = _subgroup_risk_surfaces(clean_df, dx, dy, tc, sub_col, mn)
-    _tick("Running Kruskal-Wallis tests...")
+    tick("Running Kruskal-Wallis tests...")
     kw = _kruskal_wallis_grid(clean_df, nc, cc)
     return AnalysisBundle(
         rs, r_cnt, c_cnt, float(ts.mean()) if ts is not None else None, mn, qa,
